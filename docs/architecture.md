@@ -15,3 +15,9 @@ The benchmark is a standalone E32 executable. Its five measurements call the R5 
 Keep RIFF/AVI parsing, Cinepak state and playback policy in portable C++98. Use explicit buffer lengths and validate sizes, offsets and arithmetic before accessing data. Allocate decode state, codebooks and frame buffers before entering the decode loop. Keep decode and timestamp math integer-only. A platform adapter owns file I/O, display, asynchronous sound, timing and application services. The decoder writes to caller-provided storage.
 
 Consider the audio sample count as the playback clock if the device counter proves monotonic and closely tracks audible output. The renderer can decide when to present or skip based on video timestamps and that clock. Verify timing and buffer ownership before committing to this design. EIKON owns the application lifecycle in the GUI phase.
+
+## Phase 1 AVI interface
+
+`src/avi.h` defines a synchronous, exact-read `AviSource`. The caller owns the source and keeps its size and contents stable during iteration. After `Open` returns `AviOk`, use `Format` for dimensions, PCM layout and stream start/rate/scale fields. Call `Next` until `AviEnd` or an error. Each packet has a file offset and byte count. The caller reads the payload into its own buffer. A zero-byte video packet is retained in stream order so later playback policy can account for the frame position.
+
+The supported input is a single AVI 1.0 RIFF with one Cinepak `cvid` video stream and one mono PCM stream at 8 kHz, with 8- or 16-bit samples. Other stream types and unknown chunks are skipped by bounded offsets. The reader traverses the `movi` list and up to eight levels of `rec ` grouping, validates chunk padding and PCM block alignment, and does not consult the optional `idx1` for sequential playback. Multi-RIFF OpenDML, seeking and codec payload validation are outside this parser. The reader uses fixed storage and no platform APIs.

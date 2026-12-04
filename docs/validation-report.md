@@ -119,3 +119,9 @@ Each successful pass read 8 MiB. The drive letter in the log identifies the fixt
 Version 3 probed C: and D: explicitly, so the E-labelled run yielded a second C: sample. All three runs completed. Indexed display took 251 ticks for 180 iterations in each run, and the sound driver reported all 80,000 bytes played in 631–632 ticks. The E-labelled run also recorded a 42-tick maximum (656.25 ms) on a 10 ms timer request.
 
 Version 4 adds the explicit E: fixture path. It was cross-built on Synology and the E32 header verified. To measure E:, run with `E:\CinemaRead.bin` present and check for `phase0_log_version=4`, `read_drive=69`, and `read_status=0`. E: device throughput is pending.
+
+## Phase 1 host AVI parser checks
+
+Run `python3 tests/test_avi.py` from the checkout with a C++ compiler, FFmpeg and ffprobe on PATH. The test runner builds the inspector in a temporary directory with `-std=c++98 -Wall -Wextra -Werror -pedantic`. It generates 320×240, 15 fps Cinepak AVI fixtures with 8 kHz mono PCM, covering both sample widths and both stream orders. It compares dimensions, frame rate, sample format, and each packet's type, file offset and size in order with ffprobe. It also checks odd padding, `rec ` nesting, truncated input, oversized chunk lengths, injected source failures and rejection of multi-RIFF OpenDML.
+
+All three tests passed with GCC 15.2.0 and FFmpeg 8.0.1. The portable parser also compiled to an ARMv4T object with GCC `3.0-psion-98r2` via the Synology MCP custom endpoint (build `87fb7e376cbf4e15a2bef74ee20f5e39`). For that object check, the header and implementation were concatenated into one translation unit because the endpoint stages one source file. Phase 1 did not link or run an EPOC application.

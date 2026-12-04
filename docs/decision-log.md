@@ -17,3 +17,7 @@ Use native `EColor256` staging as the first controlled Window Server comparison.
 ## Phase 0 display measurements
 
 Use native `EColor256` staging through Window Server as the display baseline for later phases. The original netBook measured 45.90 benchmark iterations/s for indexed staging and 3.29 for RGB565. The indexed workload averaged 21.79 ms per frame, leaving scope to measure the remaining playback costs without adopting direct LCD access. The palette mapping cost for decoded material and concurrent playback performance remain open. See [the validation report](validation-report.md).
+
+## Phase 1 AVI parsing
+
+Use sequential `movi` traversal over a caller-owned random-read source. This preserves packet interleaving and keeps a bounded reader independent of EPOC, decoder buffers and AVI index variations. Retain the AVI stream time bases and starts so playback can later decide how to schedule packets. Format restrictions match the initial conversion and playback target. Codec payload checks will belong to the decoder.
