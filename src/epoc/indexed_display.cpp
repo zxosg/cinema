@@ -1,0 +1,127 @@
+#include "indexed_display.h"
+
+namespace cinema
+{
+CIndexedDisplay::CIndexedDisplay(const TSize& aSize)
+    : iGroup(iWs), iWindow(iWs), iScreen(0), iGc(0), iBitmap(0), iRow(0),
+      iSize(aSize), iConnected(EFalse), iGroupOpen(EFalse), iWindowOpen(EFalse),
+      iHasFrame(EFalse)
+{
+}
+
+CIndexedDisplay* CIndexedDisplay::NewL(const TSize& aSize)
+{
+    CIndexedDisplay* display = new(ELeave) CIndexedDisplay(aSize);
+    CleanupStack::PushL(display);
+    display->ConstructL();
+    CleanupStack::Pop();
+    return display;
+}
+
+void CIndexedDisplay::ConstructL()
+{
+    if (iSize.iWidth <= 0 || iSize.iHeight <= 0)
+        User::Leave(KErrArgument);
+
+    User::LeaveIfError(iWs.Connect());
+    iConnected = ETrue;
+    iScreen = new(ELeave) CWsScreenDevice(iWs);
+    User::LeaveIfError(iScreen->Construct());
+    const TSize screenSize = iScreen->SizeInPixels();
+    if (iScreen->DisplayMode() != EColor256 || iSize.iWidth > screenSize.iWidth ||
+        iSize.iHeight > screenSize.iHeight)
+        User::Leave(KErrNotSupported);
+
+    iBitmap = new(ELeave) CWsBitmap(iWs);
+    User::LeaveIfError(iBitmap->Create(iSize, EColor256));
+    const TInt rowBytes = CFbsBitmap::ScanLineLength(iSize.iWidth, EColor256);
+    if (rowBytes < iSize.iWidth)
+        User::Leave(KErrCorrupt);
+    iRow = HBufC8::NewL(rowBytes);
+    TPtr8 row = iRow->Des();
+    row.SetLength(rowBytes);
+    row.FillZ();
+
+    // Quantize each component to four bits and map the midpoint of each
+    // bucket to the fixed R5 system palette once, during construction.
+    CPalette* palette = CPalette::NewDefaultL(EColor256);
+    CleanupStack::PushL(palette);
+    for (TInt index = 0; index < 4096; ++index)
+    {
+        const TInt red = ((index >> 8) & 15) * 16 + 8;
+        const TInt green = ((index >> 4) & 15) * 16 + 8;
+        const TInt blue = (index & 15) * 16 + 8;
+        iPaletteIndex[index] = palette->NearestIndex(TRgb(red, green, blue));
+    }
+    CleanupStack::PopAndDestroy();
+
+    User::LeaveIfError(iGroup.Construct(1, EFalse));
+    iGroupOpen = ETrue;
+    User::LeaveIfError(iWindow.Construct(iGroup, EColor256, 2));
+    iWindowOpen = ETrue;
+    User::LeaveIfError(iWindow.SetExtentErr(TPoint(0, 0), iSize));
+    iWindow.MaintainBackup();
+    User::LeaveIfError(iScreen->CreateContext(iGc));
+    iWindow.Activate();
+    iGroup.SetOrdinalPosition(0);
+    iWs.Flush();
+}
+
+CIndexedDisplay::~CIndexedDisplay()
+{
+    delete iRow;
+    delete iGc;
+    if (iWindowOpen)
+        iWindow.Close();
+    if (iGroupOpen)
+        iGroup.Close();
+    delete iBitmap;
+    delete iScreen;
+    if (iConnected)
+        iWs.Close();
+}
+
+TInt CIndexedDisplay::UploadRgb24(const TUint8* aData, TUint aBytes, TUint aStride)
+{
+    const TUint rowBytes = 3U * static_cast<TUint>(iSize.iWidth);
+    const TUint lastRow = iSize.iHeight - 1;
+    if (!aData || aStride < rowBytes || aBytes < rowBytes ||
+        lastRow > (aBytes - rowBytes) / aStride)
+        return KErrArgument;
+
+    TPtr8 row = iRow->Des();
+    for (TInt y = 0; y < iSize.iHeight; ++y)
+    {
+        const TUint8* source = aData + static_cast<TUint>(y) * aStride;
+        for (TInt x = 0; x < iSize.iWidth; ++x)
+        {
+            const TUint index = ((source[0] & 0xf0) << 4) |
+                                (source[1] & 0xf0) | (source[2] >> 4);
+            row[x] = iPaletteIndex[index];
+            source += 3;
+        }
+        iBitmap->SetScanLine(row, y);
+    }
+    iHasFrame = ETrue;
+    return KErrNone;
+}
+
+TInt CIndexedDisplay::Present()
+{
+    if (!iHasFrame)
+        return KErrNotReady;
+    iGc->Activate(iWindow);
+    iGc->BitBlt(TPoint(0, 0), iBitmap);
+    iGc->Deactivate();
+    iWindow.UpdateScreen();
+    iWs.Flush();
+    return KErrNone;
+}
+
+TRgb CIndexedDisplay::SampleOrigin()
+{
+    TRgb pixel;
+    iScreen->GetPixel(pixel, TPoint(0, 0));
+    return pixel;
+}
+}

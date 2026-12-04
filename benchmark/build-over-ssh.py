@@ -1,33 +1,53 @@
 #!/usr/bin/env python3
 """Build on the configured Synology SDK container and save the image and log."""
 
+import argparse
+import io
 import os
 from pathlib import Path
 import shlex
 import struct
 import subprocess
 import tempfile
+import tarfile
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--display", action="store_true", help="build the Phase 3 display probe")
+    options = parser.parse_args()
     directory = Path(__file__).resolve().parent
     artifacts = directory.parent / "artifacts"
     artifacts.mkdir(exist_ok=True)
-    remote_build = "sh -c " + shlex.quote((directory / "build-sdk.sh").read_text()) + " sh -"
+    if options.display:
+        image_name, log_name = "CinemaDisplay.exe", "display-build.log"
+        archive = io.BytesIO()
+        platform = directory.parent / "src" / "epoc"
+        with tarfile.open(fileobj=archive, mode="w") as sources:
+            for path in (directory / "display.cpp", platform / "indexed_display.cpp",
+                         platform / "indexed_display.h"):
+                sources.add(path, arcname=path.name)
+        source = archive.getvalue()
+        argument = "--display-tar"
+    else:
+        image_name, log_name = "CinemaPhase0.exe", "build.log"
+        source = (directory / "phase0.cpp").read_bytes()
+        argument = "-"
+    remote_build = "sh -c " + shlex.quote((directory / "build-sdk.sh").read_text()) + " sh " + argument
     ssh = [
         "ssh", "-T", "-F", "/dev/null", "-p", "2222", "-i", str(Path.home() / ".ssh/epocsdk"),
         "-o", "BatchMode=yes", "-o", "IdentitiesOnly=yes", "-o", "StrictHostKeyChecking=yes",
         "-o", "ConnectTimeout=5", "-o", "ClearAllForwardings=yes", "-o", "ForwardAgent=no",
         "epocsdk@192.168.1.192", remote_build,
     ]
-    log_path = artifacts / "build.log"
-    with (directory / "phase0.cpp").open("rb") as source, log_path.open("wb") as log:
+    log_path = artifacts / log_name
+    with log_path.open("wb") as log:
         process = subprocess.run(
-            ssh, stdin=source, stdout=subprocess.PIPE, stderr=log, timeout=60, check=False
+            ssh, input=source, stdout=subprocess.PIPE, stderr=log, timeout=60, check=False
         )
     log_path.write_bytes(log_path.read_bytes().replace(b"\r\n", b"\n"))
     if process.returncode:
-        raise SystemExit(f"SDK build failed ({process.returncode}). See {artifacts / 'build.log'}")
+        raise SystemExit(f"SDK build failed ({process.returncode}). See {log_path}")
 
     image = process.stdout
     if (
@@ -41,7 +61,7 @@ def main():
         try:
             output.write(image)
             output.close()
-            os.replace(temporary, artifacts / "CinemaPhase0.exe")
+            os.replace(temporary, artifacts / image_name)
         finally:
             temporary.unlink(missing_ok=True)
 

@@ -1,0 +1,129 @@
+#include "indexed_display.h"
+
+#include <e32hal.h>
+#include <f32file.h>
+
+using cinema::CIndexedDisplay;
+
+_LIT(KDisplayLog, "C:\\CinemaDisplay.txt");
+const TInt KWidth = 320;
+const TInt KHeight = 240;
+const TInt KFrames = 180;
+const TUint KStride = 3 * KWidth + 4;
+
+static void RecordL(RFile& aLog, const TDesC8& aKey, TInt aValue)
+{
+    TBuf8<96> line;
+    line.Append(aKey);
+    line.Append('=');
+    line.AppendNum(aValue);
+    line.Append(_L8("\r\n"));
+    User::LeaveIfError(aLog.Write(line));
+}
+
+static void Pattern(TUint8* aData, TInt aFrame)
+{
+    for (TInt y = 0; y < KHeight; ++y)
+    {
+        TUint8* row = aData + KStride * y;
+        for (TInt x = 0; x < KWidth; ++x)
+        {
+            const TUint8 color = (x + 16 * aFrame) & 255;
+            *row++ = color;
+            *row++ = (y + aFrame) & 255;
+            *row++ = 255 - color;
+        }
+    }
+}
+
+static void MeasureL(RFile& aLog)
+{
+    HBufC8* input = HBufC8::NewLC(KStride * KHeight);
+    TPtr8 bytes = input->Des();
+    bytes.SetLength(KStride * KHeight);
+    TUint8* data = &bytes[0];
+
+    const TUint start = User::TickCount();
+    CIndexedDisplay* display = CIndexedDisplay::NewL(TSize(KWidth, KHeight));
+    CleanupStack::PushL(display);
+    RecordL(aLog, _L8("display_setup_ticks"), User::TickCount() - start);
+    User::LeaveIfError(aLog.Flush());
+
+    const TUint span = KStride * (KHeight - 1) + 3 * KWidth;
+    const TInt beforeUpload = display->Present();
+    RecordL(aLog, _L8("present_without_upload_status"), beforeUpload);
+    const TInt invalidSpan = display->UploadRgb24(data, span - 1, KStride);
+    RecordL(aLog, _L8("upload_short_span_status"), invalidSpan);
+    const TInt invalidStride = display->UploadRgb24(data, span, 3 * KWidth - 1);
+    RecordL(aLog, _L8("upload_short_stride_status"), invalidStride);
+    if (beforeUpload != KErrNotReady || invalidSpan != KErrArgument ||
+        invalidStride != KErrArgument)
+        User::Leave(KErrCorrupt);
+    User::LeaveIfError(aLog.Flush());
+
+    TUint uploadTicks = 0;
+    TUint presentTicks = 0;
+    TUint sampleTicks = 0;
+    TInt changes = 0;
+    TUint32 previous = 0;
+
+    for (TInt frame = 0; frame < KFrames; ++frame)
+    {
+        Pattern(data, frame);
+        const TUint uploadStart = User::TickCount();
+        User::LeaveIfError(display->UploadRgb24(data, span, KStride));
+        const TUint presentStart = User::TickCount();
+        User::LeaveIfError(display->Present());
+        const TUint sampleStart = User::TickCount();
+        const TUint32 pixel = display->SampleOrigin().Value();
+        const TUint end = User::TickCount();
+        uploadTicks += presentStart - uploadStart;
+        presentTicks += sampleStart - presentStart;
+        sampleTicks += end - sampleStart;
+        if (frame && pixel != previous)
+            ++changes;
+        previous = pixel;
+    }
+    RecordL(aLog, _L8("display_frames"), KFrames);
+    RecordL(aLog, _L8("display_upload_ticks"), uploadTicks);
+    RecordL(aLog, _L8("display_present_ticks"), presentTicks);
+    RecordL(aLog, _L8("display_readback_ticks"), sampleTicks);
+    RecordL(aLog, _L8("display_pixel_changes"), changes);
+    User::After(750000);
+    CleanupStack::PopAndDestroy(2); // display, input
+    if (!changes)
+        User::Leave(KErrCorrupt);
+}
+
+static void RunL()
+{
+    RFs fs;
+    User::LeaveIfError(fs.Connect());
+    CleanupClosePushL(fs);
+    RFile log;
+    User::LeaveIfError(log.Replace(fs, KDisplayLog, EFileWrite));
+    CleanupClosePushL(log);
+    RecordL(log, _L8("display_log_version"), 1);
+    TTimeIntervalMicroSeconds32 period;
+    const TInt tickError = UserHal::TickPeriod(period);
+    RecordL(log, _L8("tick_period_status"), tickError);
+    if (tickError == KErrNone)
+        RecordL(log, _L8("tick_period_us"), period.Int());
+    User::LeaveIfError(log.Flush());
+    TRAPD(result, MeasureL(log));
+    RecordL(log, _L8("display_status"), result);
+    RecordL(log, _L8("complete"), 1);
+    User::LeaveIfError(log.Flush());
+    CleanupStack::PopAndDestroy(2); // log, fs
+    User::LeaveIfError(result);
+}
+
+GLDEF_C TInt E32Main()
+{
+    CTrapCleanup* cleanup = CTrapCleanup::New();
+    if (!cleanup)
+        return KErrNoMemory;
+    TRAPD(result, RunL());
+    delete cleanup;
+    return result;
+}

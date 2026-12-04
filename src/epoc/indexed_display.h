@@ -1,0 +1,43 @@
+#ifndef CINEMA_INDEXED_DISPLAY_H
+#define CINEMA_INDEXED_DISPLAY_H
+
+#include <w32std.h>
+
+namespace cinema
+{
+class CIndexedDisplay : public CBase
+{
+public:
+    static CIndexedDisplay* NewL(const TSize& aSize);
+    ~CIndexedDisplay();
+
+    // Copy an RGB24 surface into the staging bitmap. No source bytes are
+    // retained. All bounds are checked before the first row is copied.
+    TInt UploadRgb24(const TUint8* aData, TUint aBytes, TUint aStride);
+    // Present the last successful upload. This submits Window Server work;
+    // it does not pace frames to the LCD refresh.
+    TInt Present();
+    // Synchronous diagnostic sample at the bitmap's screen origin.
+    TRgb SampleOrigin();
+
+private:
+    explicit CIndexedDisplay(const TSize& aSize);
+    void ConstructL();
+
+    RWsSession iWs;
+    RWindowGroup iGroup;
+    RBackedUpWindow iWindow;
+    CWsScreenDevice* iScreen;
+    CWindowGc* iGc;
+    CWsBitmap* iBitmap;
+    HBufC8* iRow;
+    TSize iSize;
+    TUint8 iPaletteIndex[4096];
+    TBool iConnected;
+    TBool iGroupOpen;
+    TBool iWindowOpen;
+    TBool iHasFrame;
+};
+}
+
+#endif

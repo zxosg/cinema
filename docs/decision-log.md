@@ -27,3 +27,7 @@ Use sequential `movi` traversal over a caller-owned random-read source. This pre
 Implement the Cinepak bitstream directly from Tim Ferguson's reverse-engineered AVI/QT format description. Check compatibility against FFmpeg's output. FFmpeg's decoder is LGPL-2.1-or-later and runs here as an external reference executable. No third-party decoder source or code tables are included in Cinema. [Cinepak format description](https://multimedia.cx/mirror/cinepak.txt) · [FFmpeg decoder and license notice](https://www.ffmpeg.org/doxygen/trunk/cinepak_8c_source.html)
 
 Use RGB24 as the portable reference output. Keep native indexed staging in the display backend so palette lookup and display performance can be evaluated separately. Platform integration and on-device performance measurements remain later phases.
+
+## Phase 3 indexed presentation
+
+Keep RGB24 as the decoder boundary and perform palette mapping in the R5 display backend. Use a 4 KiB RGB444-to-system-palette table to avoid calling the palette search for every pixel. The table trades colour precision for a bounded lookup and small fixed storage. Actual colour quality and RGB24-to-indexed timing remain to be checked on the netBook. Use the existing backed-up Window Server path and keep the independent Phase 0 benchmark available for repeat measurements.
