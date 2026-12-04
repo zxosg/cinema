@@ -152,10 +152,10 @@ sha256sum artifacts/CinemaDisplay.exe
 
 The wrapper sends the probe, backend and header as an archive containing three fixed files. The remote script compiles the two C++ translation units with GCC 3.0 and the Phase 0 MARM ABI flags, links the same SDK startup object and import libraries, and invokes PETRAN. The original build command without `--display` was also rechecked in an isolated output directory. [Display build log](../artifacts/display-build.log)
 
-[CinemaDisplay.exe](../artifacts/CinemaDisplay.exe) is 5,356 bytes. The SDK build and wrapper checked the E32 header. SHA-256:
+[CinemaDisplay.exe](../artifacts/CinemaDisplay.exe) is 6,460 bytes. The SDK build and wrapper checked the E32 header. SHA-256:
 
 ```text
-8ac4c5efd58f550970900ddbb5242f8730e083648b59865d168bf5e80081a690
+7faf902d00655a2452ed56b62611baf987ed6cef4248ead8737d3eb08a8ce925
 ```
 
 1. Copy the executable to the netBook and open it from the System screen. Preserve any previous `C:\CinemaDisplay.txt` before launch. The probe replaces that file.
@@ -163,4 +163,11 @@ The wrapper sends the probe, backend and header as an archive containing three f
 3. Retrieve `C:\CinemaDisplay.txt`. A successful run has `display_status=0`, `complete=1`, 180 frames and a positive `display_pixel_changes`. The two deliberately invalid upload calls should return `KErrArgument` (-6) and presentation before a successful upload should return `KErrNotReady` (-18).
 4. Convert each timing to milliseconds per frame as ticks × tick period in microseconds ÷ 180 ÷ 1,000. Setup is a one-off timing. Upload includes RGB24-to-index conversion and bitmap scanline writes. Present includes the blit and flush. Readback samples the window and can wait for prior work. Synthetic RGB generation is outside the timed intervals.
 
-**Hardware run pending.** This is an isolated display probe. The generated RGB24 pattern bypasses AVI parsing, decoding and audio, so the resulting figures will measure display cost independently of the rest of playback.
+**Successful hardware run pending.** This is an isolated display probe. The generated RGB24 pattern bypasses AVI parsing, decoding and audio, so the resulting figures will measure display cost independently of the rest of playback.
+
+
+### Phase 3 crash investigation
+
+The first netBook launch reported a main-thread `KERN-EXEC 3`. This panic identifies an unhandled exception. The original log was unavailable during diagnosis, so the faulting operation is still unknown. [Symbian kernel panic reference](https://docs.huihoo.com/symbian/s60-5th-edition-cpp-developers-library-v2.1/GUID-35228542-8C95-4849-A73F-2B4F082F0C44/sdk/doc_source/reference/SystemPanics/KernExecPanics.html)
+
+Probe version 2 follows the Phase 0 Window Server setup order, uses a raw heap buffer for the generated RGB input, and flushes progress markers before allocation, display setup, validation, the first upload, present and readback, and cleanup. Setup timings include checkpoint writes in this diagnostic build. The frame timings exclude those writes. Re-run the cross-built image and preserve `C:\CinemaDisplay.txt` even if it ends without `complete=1`. Its last `stage=` line identifies the operation that was about to run. The new image has not yet been rerun on hardware.

@@ -17,4 +17,4 @@ image = Path(sys.argv[1]).read_bytes()
 assert len(image) >= 124 and image[16:20] == b"EPOC"
 assert struct.unpack_from("<3I", image) == (0x1000007a, 0, 0) CinemaDisplay.exe
 + cat CinemaDisplay.exe
-+ rm -rf /tmp/tmp.NKrOimIIeI
++ rm -rf /tmp/tmp.cio8aCSlVd

@@ -8,7 +8,9 @@ namespace cinema
 class CIndexedDisplay : public CBase
 {
 public:
-    static CIndexedDisplay* NewL(const TSize& aSize);
+    typedef void (*TSetupTrace)(TAny* aContext, const TDesC8& aStage);
+    static CIndexedDisplay* NewL(const TSize& aSize, TSetupTrace aTrace = 0,
+                                 TAny* aContext = 0);
     ~CIndexedDisplay();
 
     // Copy an RGB24 surface into the staging bitmap. No source bytes are
@@ -22,7 +24,7 @@ public:
 
 private:
     explicit CIndexedDisplay(const TSize& aSize);
-    void ConstructL();
+    void ConstructL(TSetupTrace aTrace, TAny* aContext);
 
     RWsSession iWs;
     RWindowGroup iGroup;

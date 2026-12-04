@@ -21,6 +21,17 @@ static void RecordL(RFile& aLog, const TDesC8& aKey, TInt aValue)
     User::LeaveIfError(aLog.Write(line));
 }
 
+static void TraceL(TAny* aContext, const TDesC8& aStage)
+{
+    RFile& log = *static_cast<RFile*>(aContext);
+    TBuf8<96> line;
+    line.Append(_L8("stage="));
+    line.Append(aStage);
+    line.Append(_L8("\r\n"));
+    User::LeaveIfError(log.Write(line));
+    User::LeaveIfError(log.Flush());
+}
+
 static void Pattern(TUint8* aData, TInt aFrame)
 {
     for (TInt y = 0; y < KHeight; ++y)
@@ -38,17 +49,19 @@ static void Pattern(TUint8* aData, TInt aFrame)
 
 static void MeasureL(RFile& aLog)
 {
-    HBufC8* input = HBufC8::NewLC(KStride * KHeight);
-    TPtr8 bytes = input->Des();
-    bytes.SetLength(KStride * KHeight);
-    TUint8* data = &bytes[0];
+    TraceL(&aLog, _L8("allocate_rgb"));
+    TAny* input = User::AllocL(KStride * KHeight);
+    CleanupStack::PushL(input);
+    TUint8* data = static_cast<TUint8*>(input);
 
+    TraceL(&aLog, _L8("display_setup"));
     const TUint start = User::TickCount();
-    CIndexedDisplay* display = CIndexedDisplay::NewL(TSize(KWidth, KHeight));
+    CIndexedDisplay* display = CIndexedDisplay::NewL(TSize(KWidth, KHeight), TraceL, &aLog);
     CleanupStack::PushL(display);
     RecordL(aLog, _L8("display_setup_ticks"), User::TickCount() - start);
     User::LeaveIfError(aLog.Flush());
 
+    TraceL(&aLog, _L8("validate_arguments"));
     const TUint span = KStride * (KHeight - 1) + 3 * KWidth;
     const TInt beforeUpload = display->Present();
     RecordL(aLog, _L8("present_without_upload_status"), beforeUpload);
@@ -67,18 +80,27 @@ static void MeasureL(RFile& aLog)
     TInt changes = 0;
     TUint32 previous = 0;
 
+    TraceL(&aLog, _L8("draw_frames"));
     for (TInt frame = 0; frame < KFrames; ++frame)
     {
         Pattern(data, frame);
+        if (!frame)
+            TraceL(&aLog, _L8("first_upload"));
         const TUint uploadStart = User::TickCount();
         User::LeaveIfError(display->UploadRgb24(data, span, KStride));
+        const TUint uploadEnd = User::TickCount();
+        if (!frame)
+            TraceL(&aLog, _L8("first_present"));
         const TUint presentStart = User::TickCount();
         User::LeaveIfError(display->Present());
+        const TUint presentEnd = User::TickCount();
+        if (!frame)
+            TraceL(&aLog, _L8("first_readback"));
         const TUint sampleStart = User::TickCount();
         const TUint32 pixel = display->SampleOrigin().Value();
         const TUint end = User::TickCount();
-        uploadTicks += presentStart - uploadStart;
-        presentTicks += sampleStart - presentStart;
+        uploadTicks += uploadEnd - uploadStart;
+        presentTicks += presentEnd - presentStart;
         sampleTicks += end - sampleStart;
         if (frame && pixel != previous)
             ++changes;
@@ -90,6 +112,7 @@ static void MeasureL(RFile& aLog)
     RecordL(aLog, _L8("display_readback_ticks"), sampleTicks);
     RecordL(aLog, _L8("display_pixel_changes"), changes);
     User::After(750000);
+    TraceL(&aLog, _L8("display_cleanup"));
     CleanupStack::PopAndDestroy(2); // display, input
     if (!changes)
         User::Leave(KErrCorrupt);
@@ -103,7 +126,7 @@ static void RunL()
     RFile log;
     User::LeaveIfError(log.Replace(fs, KDisplayLog, EFileWrite));
     CleanupClosePushL(log);
-    RecordL(log, _L8("display_log_version"), 1);
+    RecordL(log, _L8("display_log_version"), 2);
     TTimeIntervalMicroSeconds32 period;
     const TInt tickError = UserHal::TickPeriod(period);
     RecordL(log, _L8("tick_period_status"), tickError);

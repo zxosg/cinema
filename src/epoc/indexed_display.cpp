@@ -9,22 +9,27 @@ CIndexedDisplay::CIndexedDisplay(const TSize& aSize)
 {
 }
 
-CIndexedDisplay* CIndexedDisplay::NewL(const TSize& aSize)
+CIndexedDisplay* CIndexedDisplay::NewL(const TSize& aSize, TSetupTrace aTrace,
+                                        TAny* aContext)
 {
     CIndexedDisplay* display = new(ELeave) CIndexedDisplay(aSize);
     CleanupStack::PushL(display);
-    display->ConstructL();
+    display->ConstructL(aTrace, aContext);
     CleanupStack::Pop();
     return display;
 }
 
-void CIndexedDisplay::ConstructL()
+void CIndexedDisplay::ConstructL(TSetupTrace aTrace, TAny* aContext)
 {
     if (iSize.iWidth <= 0 || iSize.iHeight <= 0)
         User::Leave(KErrArgument);
 
+    if (aTrace)
+        aTrace(aContext, _L8("ws_connect"));
     User::LeaveIfError(iWs.Connect());
     iConnected = ETrue;
+    if (aTrace)
+        aTrace(aContext, _L8("screen_construct"));
     iScreen = new(ELeave) CWsScreenDevice(iWs);
     User::LeaveIfError(iScreen->Construct());
     const TSize screenSize = iScreen->SizeInPixels();
@@ -32,6 +37,23 @@ void CIndexedDisplay::ConstructL()
         iSize.iHeight > screenSize.iHeight)
         User::Leave(KErrNotSupported);
 
+    // Keep the Window Server setup order used by the on-device Phase 0 test.
+    if (aTrace)
+        aTrace(aContext, _L8("window_construct"));
+    User::LeaveIfError(iGroup.Construct(1, EFalse));
+    iGroupOpen = ETrue;
+    User::LeaveIfError(iWindow.Construct(iGroup, EColor256, 2));
+    iWindowOpen = ETrue;
+    User::LeaveIfError(iWindow.SetExtentErr(TPoint(0, 0), iSize));
+    iWindow.MaintainBackup();
+    iWindow.Activate();
+    iGroup.SetOrdinalPosition(0);
+    if (aTrace)
+        aTrace(aContext, _L8("graphics_context"));
+    User::LeaveIfError(iScreen->CreateContext(iGc));
+
+    if (aTrace)
+        aTrace(aContext, _L8("bitmap_create"));
     iBitmap = new(ELeave) CWsBitmap(iWs);
     User::LeaveIfError(iBitmap->Create(iSize, EColor256));
     const TInt rowBytes = CFbsBitmap::ScanLineLength(iSize.iWidth, EColor256);
@@ -41,9 +63,12 @@ void CIndexedDisplay::ConstructL()
     TPtr8 row = iRow->Des();
     row.SetLength(rowBytes);
     row.FillZ();
+    iWs.Flush();
 
     // Quantize each component to four bits and map the midpoint of each
     // bucket to the fixed R5 system palette once, during construction.
+    if (aTrace)
+        aTrace(aContext, _L8("palette_lookup"));
     CPalette* palette = CPalette::NewDefaultL(EColor256);
     CleanupStack::PushL(palette);
     for (TInt index = 0; index < 4096; ++index)
@@ -54,28 +79,17 @@ void CIndexedDisplay::ConstructL()
         iPaletteIndex[index] = palette->NearestIndex(TRgb(red, green, blue));
     }
     CleanupStack::PopAndDestroy();
-
-    User::LeaveIfError(iGroup.Construct(1, EFalse));
-    iGroupOpen = ETrue;
-    User::LeaveIfError(iWindow.Construct(iGroup, EColor256, 2));
-    iWindowOpen = ETrue;
-    User::LeaveIfError(iWindow.SetExtentErr(TPoint(0, 0), iSize));
-    iWindow.MaintainBackup();
-    User::LeaveIfError(iScreen->CreateContext(iGc));
-    iWindow.Activate();
-    iGroup.SetOrdinalPosition(0);
-    iWs.Flush();
 }
 
 CIndexedDisplay::~CIndexedDisplay()
 {
     delete iRow;
+    delete iBitmap;
     delete iGc;
     if (iWindowOpen)
         iWindow.Close();
     if (iGroupOpen)
         iGroup.Close();
-    delete iBitmap;
     delete iScreen;
     if (iConnected)
         iWs.Close();
