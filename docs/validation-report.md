@@ -28,10 +28,10 @@ sh /path/to/benchmark/build-sdk.sh /path/to/benchmark/phase0.cpp > CinemaPhase0.
 
 Dependencies are the existing SDK headers, GNU MARM release startup object `eexe.o`, and `ws32.lib`, `fbscli.lib`, `gdi.lib`, `efsrv.lib`, `euser.lib`. The toolchain uses GNU `g++`, `ld`, `dlltool`, assembler and PETRAN. The build uses `-O2`, `-march=armv4t`, `-mapcs-32`, `-mshort-load-bytes`, `-msoft-float`, `-fcheck-new` and `-fvtable-thunks`, with the SDK's MARM release defines. It links through `_E32Startup` and converts with PETRAN Build 175, `-nocall` and UIDs `0x1000007a / 0 / 0`.
 
-The delivered [CinemaPhase0.exe](../artifacts/CinemaPhase0.exe) is 7,808 bytes. The build and wrapper checked the E32 magic and UID tuple. Host `file` identified it as a Psion Series 5 executable. SHA-256:
+The delivered [CinemaPhase0.exe](../artifacts/CinemaPhase0.exe) is 8,704 bytes. The build and wrapper checked the E32 magic and UID tuple. Host `file` identified it as a Psion Series 5 executable. SHA-256:
 
 ```text
-69024f393623a967b0b09a6ec6d3e457c2ac6d755496dafcd5dbef9987976f52
+41eb8981473a342936334c2e3f2ef662499c725202505803d2756da736ae95b9
 ```
 
 ## Manual netBook run
@@ -62,7 +62,7 @@ The delivered [CinemaPhase0.exe](../artifacts/CinemaPhase0.exe) is 7,808 bytes. 
 
 The version 1 log confirmed a 640×480 screen in R5 mode 6 (`EColor256`), a 15,625 µs system tick, and 17,768,448 bytes of free system RAM. Thirty observations per timer setting were 1, 5 and 6 ticks for requests of 10, 66.667 and 83.333 ms respectively. Both fixture opens returned `-1` (`KErrNotFound`), so file throughput remains pending. The device reported `WSERV 36` after recording the screen configuration. Display throughput and sound were unavailable in that run.
 
-The benchmark called `RBackedUpWindow::UpdateScreen()` without first calling `MaintainBackup()`. Version 2 enables full backup before activating the window. The R5 SDK accepted and linked the call. The version 2 rerun completed and is recorded below. Look for `phase0_log_version=2` and `complete=1` in the replacement log. [Window Server panic reference](https://docs.huihoo.com/symbian/s60-5th-edition-cpp-developers-library-v2.1/GUID-35228542-8C95-4849-A73F-2B4F082F0C44/sdk/doc_source/reference/SystemPanics/WSERVWindowServerPanics.html)
+The benchmark called `RBackedUpWindow::UpdateScreen()` without first calling `MaintainBackup()`. Version 2 enables full backup before activating the window. The R5 SDK accepted and linked the call. The version 2 rerun completed and is recorded below. Look for `phase0_log_version=2` and `complete=1` in the version 2 log. [Window Server panic reference](https://docs.huihoo.com/symbian/s60-5th-edition-cpp-developers-library-v2.1/GUID-35228542-8C95-4849-A73F-2B4F082F0C44/sdk/doc_source/reference/SystemPanics/WSERVWindowServerPanics.html)
 
 ## Version 2 netBook rerun
 
@@ -77,3 +77,11 @@ The device log ended with `complete=1`. The Window Server fix let both display a
 | File reads | Both fixture opens returned `KErrNotFound`. Throughput remains unmeasured. Use the exact name `CinemaRead.bin` in the root of C: or D:. |
 
 The display result warrants measuring bitmap upload and blit separately and comparing a native `EColor256` staging bitmap. The current elapsed time includes readback overhead. The audio counter is encouraging for A-law output, with audible continuity, PCM handling and synchronized playback still open.
+
+## Version 3 display comparison
+
+Use the current executable and look for `phase0_log_version=3`. Expect two moving stripe passes followed by the same sound probe. The display test runs 180 frames at 320×240 in each staging mode on the same Window Server surface. `bitmap_mode=7` is RGB565 and `bitmap_mode=6` is indexed. The indexed pass maps the same pattern to the SDK's default palette before timing begins.
+
+Compare `display_ticks` and `display_pixel_changes` for the two passes, and check `display_rgb565_status` and `display_indexed_status`. The breakdown records row pattern construction (`display_pattern_ticks`), scanline upload (`display_upload_ticks`), the blit and Window Server flush (`display_blit_flush_ticks`), and the synchronous pixel readback (`display_readback_ticks`). The readback can include waiting for prior server work. Individual calls are quantized by the tick period, so use aggregate times. This pair measures the complete benchmark paths, including their different per-pixel row construction.
+
+Version 3 was cross-built on Synology and the E32 header verified. Device measurements are pending.

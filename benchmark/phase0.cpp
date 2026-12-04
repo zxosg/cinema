@@ -105,6 +105,98 @@ static void TimersL(RFile& aLog)
     CleanupStack::PopAndDestroy();
     }
 
+static TUint PatternColor(TInt aColor)
+    {
+    return (aColor << 11) | ((31 - aColor) << 6) | aColor;
+    }
+
+static void DisplayPassL(RFile& aLog, RWsSession& aWs, CWsScreenDevice& aScreen,
+                         RBackedUpWindow& aWindow, CWindowGc& aGc, TDisplayMode aMode)
+    {
+    CWsBitmap* bitmap = new(ELeave) CWsBitmap(aWs);
+    CleanupStack::PushL(bitmap);
+    User::LeaveIfError(bitmap->Create(TSize(KWidth, KHeight), aMode));
+    const TInt rowSize = CFbsBitmap::ScanLineLength(KWidth, aMode);
+    HBufC8* rowStorage = HBufC8::NewLC(rowSize);
+    TPtr8 row = rowStorage->Des();
+    row.SetLength(rowSize);
+    row.FillZ();
+    aWs.Flush();
+
+    // Map the same RGB565 pattern into the SDK's default indexed palette.
+    const TBool indexed = aMode == EColor256;
+    TUint8 indices[32];
+    if (indexed)
+        {
+        CPalette* palette = CPalette::NewDefaultL(EColor256);
+        CleanupStack::PushL(palette);
+        for (TInt color = 0; color < 32; ++color)
+            indices[color] = palette->NearestIndex(TRgb::Color64K(PatternColor(color)));
+        CleanupStack::PopAndDestroy();
+        }
+
+    RecordL(aLog, _L8("bitmap_mode"), aMode);
+    RecordL(aLog, _L8("bitmap_row_bytes"), rowSize);
+    User::LeaveIfError(aLog.Flush());
+
+    const TInt frames = 180;
+    TUint patternTicks = 0;
+    TUint uploadTicks = 0;
+    TUint blitTicks = 0;
+    TUint readbackTicks = 0;
+    TInt pixelChanges = 0;
+    TUint32 previousPixel = 0;
+    const TUint start = User::TickCount();
+    for (TInt frame = 0; frame < frames; ++frame)
+        {
+        const TUint patternStart = User::TickCount();
+        for (TInt x = 0; x < KWidth; ++x)
+            {
+            const TInt color = (x + frame) & 31;
+            if (indexed)
+                row[x] = indices[color];
+            else
+                {
+                const TUint pixel = PatternColor(color);
+                row[2 * x] = pixel & 255;
+                row[2 * x + 1] = pixel >> 8;
+                }
+            }
+        const TUint uploadStart = User::TickCount();
+        for (TInt y = 0; y < KHeight; ++y)
+            bitmap->SetScanLine(row, y);
+        const TUint blitStart = User::TickCount();
+        const TPoint origin(0, 0);
+        aGc.Activate(aWindow);
+        aGc.BitBlt(origin, bitmap);
+        aGc.Deactivate();
+        aWindow.UpdateScreen();
+        aWs.Flush();
+        // Keep a per-frame round trip and sample the screen, as in version 2.
+        const TUint readbackStart = User::TickCount();
+        TRgb pixel;
+        aScreen.GetPixel(pixel, origin);
+        const TUint frameEnd = User::TickCount();
+        patternTicks += uploadStart - patternStart;
+        uploadTicks += blitStart - uploadStart;
+        blitTicks += readbackStart - blitStart;
+        readbackTicks += frameEnd - readbackStart;
+        if (frame && pixel.Value() != previousPixel)
+            ++pixelChanges;
+        previousPixel = pixel.Value();
+        }
+    const TUint ticks = User::TickCount() - start;
+    RecordL(aLog, _L8("display_frames"), frames);
+    RecordL(aLog, _L8("display_ticks"), ticks);
+    RecordL(aLog, _L8("display_pixel_changes"), pixelChanges);
+    RecordL(aLog, _L8("display_pattern_ticks"), patternTicks);
+    RecordL(aLog, _L8("display_upload_ticks"), uploadTicks);
+    RecordL(aLog, _L8("display_blit_flush_ticks"), blitTicks);
+    RecordL(aLog, _L8("display_readback_ticks"), readbackTicks);
+    User::After(750000); // Leave the test pattern visible outside the timed interval.
+    CleanupStack::PopAndDestroy(2); // row, bitmap
+    }
+
 static void DisplayL(RFile& aLog)
     {
     RWsSession ws;
@@ -138,51 +230,14 @@ static void DisplayL(RFile& aLog)
     CWindowGc* gc = 0;
     User::LeaveIfError(screen->CreateContext(gc));
     CleanupStack::PushL(gc);
-    CWsBitmap* bitmap = new(ELeave) CWsBitmap(ws);
-    CleanupStack::PushL(bitmap);
-    User::LeaveIfError(bitmap->Create(size, EColor64K));
-    const TInt rowSize = CFbsBitmap::ScanLineLength(KWidth, EColor64K);
-    HBufC8* rowStorage = HBufC8::NewLC(rowSize);
-    TPtr8 row = rowStorage->Des();
-    row.SetLength(rowSize);
-    row.FillZ();
-    ws.Flush();
-
-    const TInt frames = 180;
-    TInt pixelChanges = 0;
-    TUint32 previousPixel = 0;
-    const TUint start = User::TickCount();
-    for (TInt frame = 0; frame < frames; ++frame)
-        {
-        for (TInt x = 0; x < KWidth; ++x)
-            {
-            const TInt color = (x + frame) & 31;
-            const TUint pixel = (color << 11) | ((31 - color) << 6) | color;
-            row[2 * x] = pixel & 255;
-            row[2 * x + 1] = pixel >> 8;
-            }
-        for (TInt y = 0; y < KHeight; ++y)
-            bitmap->SetScanLine(row, y);
-        gc->Activate(window);
-        gc->BitBlt(origin, bitmap);
-        gc->Deactivate();
-        window.UpdateScreen();
-        ws.Flush();
-        // Force a server round trip after every frame.
-        TRgb pixel;
-        screen->GetPixel(pixel, origin);
-        if (frame && pixel.Value() != previousPixel)
-            ++pixelChanges;
-        previousPixel = pixel.Value();
-        }
-    const TUint ticks = User::TickCount() - start;
-    RecordL(aLog, _L8("bitmap_mode"), EColor64K);
-    RecordL(aLog, _L8("bitmap_row_bytes"), rowSize);
-    RecordL(aLog, _L8("display_frames"), frames);
-    RecordL(aLog, _L8("display_ticks"), ticks);
-    RecordL(aLog, _L8("display_pixel_changes"), pixelChanges);
-    User::After(750000); // Leave the test pattern visible outside the timed interval.
-    CleanupStack::PopAndDestroy(7); // row, bitmap, GC, window, group, screen, ws
+    TRAPD(rgbError, DisplayPassL(aLog, ws, *screen, window, *gc, EColor64K));
+    RecordL(aLog, _L8("display_rgb565_status"), rgbError);
+    User::LeaveIfError(aLog.Flush());
+    TRAPD(indexedError, DisplayPassL(aLog, ws, *screen, window, *gc, EColor256));
+    RecordL(aLog, _L8("display_indexed_status"), indexedError);
+    CleanupStack::PopAndDestroy(5); // GC, window, group, screen, ws
+    User::LeaveIfError(rgbError);
+    User::LeaveIfError(indexedError);
     }
 
 static void AudioL(RFile& aLog)
@@ -279,7 +334,7 @@ static void RunL()
     RFile log;
     User::LeaveIfError(log.Replace(fs, KLog, EFileWrite));
     CleanupClosePushL(log);
-    RecordL(log, _L8("phase0_log_version"), 2);
+    RecordL(log, _L8("phase0_log_version"), 3);
     TTimeIntervalMicroSeconds32 period;
     const TInt tickError = UserHal::TickPeriod(period);
     RecordL(log, _L8("tick_period_status"), tickError);
