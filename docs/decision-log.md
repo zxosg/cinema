@@ -31,3 +31,7 @@ Use RGB24 as the portable reference output. Keep native indexed staging in the d
 ## Phase 3 indexed presentation
 
 Keep RGB24 as the decoder boundary and perform palette mapping in the R5 display backend. Use a 4 KiB RGB444-to-system-palette table to avoid calling the palette search for every pixel. The table trades colour precision for a bounded lookup and small fixed storage. Actual colour quality and RGB24-to-indexed timing remain to be checked on the netBook. Use the existing backed-up Window Server path and keep the independent Phase 0 benchmark available for repeat measurements.
+
+## Phase 4 asynchronous audio
+
+Use the measured `RDevSound` 8 kHz mono channel through a `CActive` request. Retain the AVI PCM format and convert to G.711 A-law only at the output boundary. Earlier measurements established the stock A-law path on this netBook. A native PCM device path remains unverified. Keep acceptance and playback counters distinct for the later synchronization work. The probe checks the counter during drain and starts another stream after cancellation and reset.

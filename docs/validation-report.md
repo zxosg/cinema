@@ -189,3 +189,30 @@ The display probe completed 180 frames with `display_status=0` and `complete=1`.
 | Sum of timed intervals | 537 | 46.61 ms |
 
 The timed display workload corresponds to 21.45 iterations/s. The setup took 36 ticks (562.5 ms), including the flushed diagnostic checkpoints. Synthetic pattern generation was outside the timed intervals. The measured display cost leaves approximately 20.05 ms per frame at 15 fps or 36.72 ms at 12 fps for decoding, I/O, audio and scheduling. That remaining budget has yet to be verified under concurrent playback.
+
+## Phase 4 audio probe
+
+```sh
+python3 benchmark/build-over-ssh.py --audio
+file artifacts/CinemaAudio.exe
+sha256sum artifacts/CinemaAudio.exe
+```
+
+The existing Synology SDK compiled the audio probe, portable converter and R5 backend with GCC `3.0-psion-98r2`, linked the E32 image with the MARM startup object and converted it with PETRAN. [Audio build log](../artifacts/audio-build.log)
+
+[CinemaAudio.exe](../artifacts/CinemaAudio.exe) is 6,792 bytes and its E32 header was verified. SHA-256:
+
+```text
+f250ecaf287089d7f6ea274bda318a8d93c7990a2a4b56051a9c4cc641c3f8e9
+```
+
+The seven host test methods passed. The PCM test verifies capacity and odd-byte error handling, exact G.711 boundary codes, and all 65,536 PCM16 input values plus all 256 PCM8 values. FFmpeg 8.0.1 decodes the resulting A-law codes. Every reconstructed sample falls within the corresponding quantization half-step of the input.
+
+### Manual netBook run
+
+1. Preserve any previous `C:\CinemaAudio.txt`. The probe replaces it. Close other sound applications, set an audible volume and run the executable from the System screen.
+2. Listen for a roughly ten-second tone and a roughly one-second tone. The first is generated as PCM16 and the second as PCM8. Record missing sound, gaps, or playback that continues after the probe ends.
+3. Copy `C:\CinemaAudio.txt` off the device. Expect `audio_log_version=1`, `odd_pcm_status=-6`, `concurrent_submit_status=-14` and `played_after_cancel=0`. The two stream groups should finish with `stream_status=0` and accepted/played counts of 80,000 and 8,000 respectively. `audio_status=0` and `complete=1` mark a successful run. Preserve any partial log.
+4. Calculate elapsed time as ticks × tick period. Compare the acceptance and drain times to see how much audio was buffered after the final request. An `audio_status=-14` immediately after `stage_open` indicates the stock sound channel was busy.
+
+**This asynchronous backend still needs a netBook run.** The earlier Phase 0 A-law result confirms the driver path. Callback delivery, cancellation/restart, audible continuity and clock behaviour through the new backend remain pending.

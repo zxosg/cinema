@@ -14,6 +14,10 @@ if [ "$src" = "--display-tar" ]; then
     tar -xf - -C "$scratch" display.cpp indexed_display.cpp indexed_display.h
     set -- display.cpp indexed_display.cpp
     name=CinemaDisplay.exe
+elif [ "$src" = "--audio-tar" ]; then
+    tar -xf - -C "$scratch" audio.cpp pcm_audio.cpp pcm_audio.h pcm_alaw.cpp pcm_alaw.h
+    set -- audio.cpp pcm_audio.cpp pcm_alaw.cpp
+    name=CinemaAudio.exe
 elif [ "$src" = "-" ]; then
     cat > "$scratch/phase0.cpp"
     set -- phase0.cpp

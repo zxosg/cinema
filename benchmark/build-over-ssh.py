@@ -14,25 +14,38 @@ import tarfile
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--display", action="store_true", help="build the Phase 3 display probe")
+    target = parser.add_mutually_exclusive_group()
+    target.add_argument("--display", action="store_true", help="build the Phase 3 display probe")
+    target.add_argument("--audio", action="store_true", help="build the Phase 4 audio probe")
     options = parser.parse_args()
     directory = Path(__file__).resolve().parent
     artifacts = directory.parent / "artifacts"
     artifacts.mkdir(exist_ok=True)
+    core = directory.parent / "src"
+    platform = core / "epoc"
     if options.display:
         image_name, log_name = "CinemaDisplay.exe", "display-build.log"
-        archive = io.BytesIO()
-        platform = directory.parent / "src" / "epoc"
-        with tarfile.open(fileobj=archive, mode="w") as sources:
-            for path in (directory / "display.cpp", platform / "indexed_display.cpp",
-                         platform / "indexed_display.h"):
-                sources.add(path, arcname=path.name)
-        source = archive.getvalue()
+        paths = (directory / "display.cpp", platform / "indexed_display.cpp",
+                 platform / "indexed_display.h")
         argument = "--display-tar"
+    elif options.audio:
+        image_name, log_name = "CinemaAudio.exe", "audio-build.log"
+        paths = (directory / "audio.cpp", platform / "pcm_audio.cpp",
+                 platform / "pcm_audio.h", core / "pcm_alaw.cpp", core / "pcm_alaw.h")
+        argument = "--audio-tar"
     else:
         image_name, log_name = "CinemaPhase0.exe", "build.log"
-        source = (directory / "phase0.cpp").read_bytes()
+        paths = ()
         argument = "-"
+
+    if paths:
+        archive = io.BytesIO()
+        with tarfile.open(fileobj=archive, mode="w") as sources:
+            for path in paths:
+                sources.add(path, arcname=path.name)
+        source = archive.getvalue()
+    else:
+        source = (directory / "phase0.cpp").read_bytes()
     remote_build = "sh -c " + shlex.quote((directory / "build-sdk.sh").read_text()) + " sh " + argument
     ssh = [
         "ssh", "-T", "-F", "/dev/null", "-p", "2222", "-i", str(Path.home() / ".ssh/epocsdk"),
