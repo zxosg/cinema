@@ -52,7 +52,7 @@ The delivered [CinemaPhase0.exe](../artifacts/CinemaPhase0.exe) is 8,704 bytes. 
 
 ## Hardware check and open risks
 
-**Partial.** The first original netBook run completed the memory and timer probes. The replacement build completed on the netBook. Sequential-read measurements still need the fixture. The measurements run serially. They cannot establish sustained playback, usable A/V synchronization, PCM device support or headroom with decoding under concurrent I/O, rendering and audio.
+**Partial.** The first original netBook run completed the memory and timer probes. Versions 2 and 3 completed on the netBook. Version 3 captured internal-drive throughput and both display timings. The measurements run serially. They cannot establish sustained playback, usable A/V synchronization, PCM device support or headroom with decoding under concurrent I/O, rendering and audio.
 
 - Confirm the actual screen mode, RGB565 conversion cost and whether backed-up window updates are consistently visible.
 - Confirm that the stock sound channel opens on the netBook's installed R5 build, accepts sustained A-law, drains cleanly and exposes a useful sample clock. Evaluate a native PCM route or measure PCM-to-A-law conversion at the audio boundary after results arrive.
@@ -84,4 +84,24 @@ Use the current executable and look for `phase0_log_version=3`. Expect two movin
 
 Compare `display_ticks` and `display_pixel_changes` for the two passes, and check `display_rgb565_status` and `display_indexed_status`. The breakdown records row pattern construction (`display_pattern_ticks`), scanline upload (`display_upload_ticks`), the blit and Window Server flush (`display_blit_flush_ticks`), and the synchronous pixel readback (`display_readback_ticks`). The readback can include waiting for prior server work. Individual calls are quantized by the tick period, so use aggregate times. This pair measures the complete benchmark paths, including their different per-pixel row construction.
 
-Version 3 was cross-built on Synology and the E32 header verified. Device measurements are pending.
+Version 3 was cross-built on Synology and the E32 header verified. Device measurements follow.
+
+### Version 3 netBook results
+
+Both display passes returned status 0 on the 640×480 `EColor256` screen. The benchmark logged `complete=1`.
+
+| Per-frame average across 180 frames | RGB565 | Native `EColor256` |
+|---|---:|---:|
+| Total | 303.82 ms | 21.79 ms |
+| Pattern generation | 0.26 ms | 0.09 ms |
+| Scanline upload | 7.64 ms | 4.34 ms |
+| Blit and flush | 293.49 ms | 17.10 ms |
+| Readback | 2.43 ms | 0.26 ms |
+| Iterations/s | 3.29 | 45.90 |
+| Sampled pixel transitions | 51 of 179 | 63 of 179 |
+
+Native staging improved the measured display workload by about 14×. The bulk of the reduction was in blit and flush, consistent with the RGB565-to-native conversion or a slower Window Server path for mismatched modes. The timing cannot distinguish between those causes. At 15 fps the nominal period is 66.67 ms, leaving 44.88 ms per frame after the isolated indexed display load. The synthetic pattern uses a precomputed palette, so that remainder still needs to cover real colour mapping, decoding, concurrent I/O, audio and scheduling. The pixel sample does not count distinct presented frames.
+
+The internal drive read 8 MiB in 56 ticks (9.14 MiB/s), then 40 ticks (12.80 MiB/s) on the immediate repeat. D: returned `KErrNotFound`. Free system RAM was 8.53 MiB, with the read fixture present. The 30 waits per timer setting were 1, 5 and 6 ticks for requests of 10, 66.667 and 83.333 ms respectively.
+
+Sound returned `-14` (`KErrInUse` per R5 `e32std.h`) before logging capabilities. This points to setup, with the sound channel open the likely failure. The log does not identify what held the resource. Version 2 remains the successful isolated A-law measurement. A rerun with other sound activity stopped can check whether the setup error recurs.
