@@ -163,7 +163,7 @@ The wrapper sends the probe, backend and header as an archive containing three f
 3. Retrieve `C:\CinemaDisplay.txt`. A successful run has `display_status=0`, `complete=1`, 180 frames and a positive `display_pixel_changes`. The two deliberately invalid upload calls should return `KErrArgument` (-6) and presentation before a successful upload should return `KErrNotReady` (-18).
 4. Convert each timing to milliseconds per frame as ticks × tick period in microseconds ÷ 180 ÷ 1,000. Setup is a one-off timing. Upload includes RGB24-to-index conversion and bitmap scanline writes. Present includes the blit and flush. Readback samples the window and can wait for prior work. Synthetic RGB generation is outside the timed intervals.
 
-**Successful hardware run pending.** This is an isolated display probe. The generated RGB24 pattern bypasses AVI parsing, decoding and audio, so the resulting figures will measure display cost independently of the rest of playback.
+**Completed on the netBook with version 3.** This is an isolated display probe. The generated RGB24 pattern bypasses AVI parsing, decoding and audio, so the resulting figures will measure display cost independently of the rest of playback.
 
 
 ### Phase 3 crash investigation
@@ -175,4 +175,17 @@ Probe version 2 follows the Phase 0 Window Server setup order, uses a raw heap b
 
 The version 2 log ended at `stage=window_construct`, after successful RGB buffer allocation and screen setup. The mounted executable hash matched the version 2 build. Unlike the working Phase 0 code, the original backend constructed its window-group and window wrappers before `RWsSession::Connect()`. The R5 header shows that Window Server client objects keep a command-buffer pointer. Binding these wrappers before the session has its buffer is the likely cause of the exception.
 
-Version 3 constructs both wrappers after connecting and adds separate `window_group_connect`, `window_construct`, and `window_activate` checkpoints. The updated image cross-built successfully. The fix still needs a netBook run. Check for `display_log_version=3` and preserve the log even if the run aborts.
+Version 3 constructs both wrappers after connecting and adds separate `window_group_connect`, `window_construct`, and `window_activate` checkpoints. The updated image cross-built successfully. The netBook rerun confirmed the revised initialization completed successfully.
+
+### Version 3 netBook measurements
+
+The display probe completed 180 frames with `display_status=0` and `complete=1`. The two invalid RGB24 spans returned `KErrArgument` and present-before-upload returned `KErrNotReady` as expected. The sampled screen pixel changed on 77 of 179 transitions. No visual observation was supplied with the log.
+
+| Measured interval | Ticks | Average per frame |
+|---|---:|---:|
+| RGB24 palette conversion and bitmap upload | 322 | 27.95 ms |
+| Blit and flush | 208 | 18.06 ms |
+| Pixel readback | 7 | 0.61 ms |
+| Sum of timed intervals | 537 | 46.61 ms |
+
+The timed display workload corresponds to 21.45 iterations/s. The setup took 36 ticks (562.5 ms), including the flushed diagnostic checkpoints. Synthetic pattern generation was outside the timed intervals. The measured display cost leaves approximately 20.05 ms per frame at 15 fps or 36.72 ms at 12 fps for decoding, I/O, audio and scheduling. That remaining budget has yet to be verified under concurrent playback.
