@@ -52,7 +52,7 @@ The delivered [CinemaPhase0.exe](../artifacts/CinemaPhase0.exe) is 7,808 bytes. 
 
 ## Hardware check and open risks
 
-**Partial.** The first original netBook run completed the memory and timer probes. The replacement build awaits a device rerun. The measurements run serially. They cannot establish sustained playback, usable A/V synchronization, PCM device support or headroom with decoding under concurrent I/O, rendering and audio.
+**Partial.** The first original netBook run completed the memory and timer probes. The replacement build completed on the netBook. Sequential-read measurements still need the fixture. The measurements run serially. They cannot establish sustained playback, usable A/V synchronization, PCM device support or headroom with decoding under concurrent I/O, rendering and audio.
 
 - Confirm the actual screen mode, RGB565 conversion cost and whether backed-up window updates are consistently visible.
 - Confirm that the stock sound channel opens on the netBook's installed R5 build, accepts sustained A-law, drains cleanly and exposes a useful sample clock. Evaluate a native PCM route or measure PCM-to-A-law conversion at the audio boundary after results arrive.
@@ -62,4 +62,18 @@ The delivered [CinemaPhase0.exe](../artifacts/CinemaPhase0.exe) is 7,808 bytes. 
 
 The version 1 log confirmed a 640×480 screen in R5 mode 6 (`EColor256`), a 15,625 µs system tick, and 17,768,448 bytes of free system RAM. Thirty observations per timer setting were 1, 5 and 6 ticks for requests of 10, 66.667 and 83.333 ms respectively. Both fixture opens returned `-1` (`KErrNotFound`), so file throughput remains pending. The device reported `WSERV 36` after recording the screen configuration. Display throughput and sound were unavailable in that run.
 
-The benchmark called `RBackedUpWindow::UpdateScreen()` without first calling `MaintainBackup()`. Version 2 enables full backup before activating the window. The R5 SDK accepted and linked the call. The fix awaits another device run. Look for `phase0_log_version=2` and `complete=1` in the replacement log. [Window Server panic reference](https://docs.huihoo.com/symbian/s60-5th-edition-cpp-developers-library-v2.1/GUID-35228542-8C95-4849-A73F-2B4F082F0C44/sdk/doc_source/reference/SystemPanics/WSERVWindowServerPanics.html)
+The benchmark called `RBackedUpWindow::UpdateScreen()` without first calling `MaintainBackup()`. Version 2 enables full backup before activating the window. The R5 SDK accepted and linked the call. The version 2 rerun completed and is recorded below. Look for `phase0_log_version=2` and `complete=1` in the replacement log. [Window Server panic reference](https://docs.huihoo.com/symbian/s60-5th-edition-cpp-developers-library-v2.1/GUID-35228542-8C95-4849-A73F-2B4F082F0C44/sdk/doc_source/reference/SystemPanics/WSERVWindowServerPanics.html)
+
+## Version 2 netBook rerun
+
+The device log ended with `complete=1`. The Window Server fix let both display and sound probes finish.
+
+| Probe | Actual netBook result |
+|---|---|
+| Display | 180 iterations in 3,493 ticks (54.58 s, 3.30 iterations/s). The sampled screen pixel changed on 51 of 179 transitions. The test included 240 RGB565 scanline uploads per frame, a blit to the 256-colour window, a flush and a pixel readback. This path misses the 12 fps target. The aggregate timing leaves the costs of upload, blit, and readback unresolved. |
+| Audio | The stock driver completed all 100 requests and reported 80,000 bytes played from the 8 kHz mono A-law stream. The measured drain completed after 10.36 s. Audibility and gaps were not reported. |
+| Timers | At a 15.625 ms system tick, the 10 ms requests took 1–3 ticks, 66.667 ms requests took 5–10 ticks, and 83.333 ms requests took 6–45 ticks. The last range includes a 703.125 ms maximum. |
+| Memory | 17,608,704 bytes free system RAM (16.79 MiB). The benchmark process initially reported 7,956 free heap bytes. |
+| File reads | Both fixture opens returned `KErrNotFound`. Throughput remains unmeasured. Use the exact name `CinemaRead.bin` in the root of C: or D:. |
+
+The display result warrants measuring bitmap upload and blit separately and comparing a native `EColor256` staging bitmap. The current elapsed time includes readback overhead. The audio counter is encouraging for A-law output, with audible continuity, PCM handling and synchronized playback still open.
