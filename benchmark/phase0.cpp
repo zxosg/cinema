@@ -131,6 +131,7 @@ static void DisplayL(RFile& aLog)
     const TSize size(KWidth, KHeight);
     const TPoint origin(0, 0);
     User::LeaveIfError(window.SetExtentErr(origin, size));
+    window.MaintainBackup(); // Required by UpdateScreen().
     window.Activate();
     group.SetOrdinalPosition(0);
 
@@ -278,7 +279,7 @@ static void RunL()
     RFile log;
     User::LeaveIfError(log.Replace(fs, KLog, EFileWrite));
     CleanupClosePushL(log);
-    RecordL(log, _L8("phase0_log_version"), 1);
+    RecordL(log, _L8("phase0_log_version"), 2);
     TTimeIntervalMicroSeconds32 period;
     const TInt tickError = UserHal::TickPeriod(period);
     RecordL(log, _L8("tick_period_status"), tickError);

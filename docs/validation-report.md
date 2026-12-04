@@ -28,10 +28,10 @@ sh /path/to/benchmark/build-sdk.sh /path/to/benchmark/phase0.cpp > CinemaPhase0.
 
 Dependencies are the existing SDK headers, GNU MARM release startup object `eexe.o`, and `ws32.lib`, `fbscli.lib`, `gdi.lib`, `efsrv.lib`, `euser.lib`. The toolchain uses GNU `g++`, `ld`, `dlltool`, assembler and PETRAN. The build uses `-O2`, `-march=armv4t`, `-mapcs-32`, `-mshort-load-bytes`, `-msoft-float`, `-fcheck-new` and `-fvtable-thunks`, with the SDK's MARM release defines. It links through `_E32Startup` and converts with PETRAN Build 175, `-nocall` and UIDs `0x1000007a / 0 / 0`.
 
-The delivered [CinemaPhase0.exe](../artifacts/CinemaPhase0.exe) is 7,776 bytes. The build and wrapper checked the E32 magic and UID tuple. Host `file` identified it as a Psion Series 5 executable. SHA-256:
+The delivered [CinemaPhase0.exe](../artifacts/CinemaPhase0.exe) is 7,808 bytes. The build and wrapper checked the E32 magic and UID tuple. Host `file` identified it as a Psion Series 5 executable. SHA-256:
 
 ```text
-349240223e0ccc66542087c2294f69fe3fcc5b7cc00677ca423515ef61b44296
+69024f393623a967b0b09a6ec6d3e457c2ac6d755496dafcd5dbef9987976f52
 ```
 
 ## Manual netBook run
@@ -52,8 +52,14 @@ The delivered [CinemaPhase0.exe](../artifacts/CinemaPhase0.exe) is 7,776 bytes. 
 
 ## Hardware check and open risks
 
-**Pending.** No original netBook run or hardware measurements are available. The measurements run serially. They cannot establish sustained playback, usable A/V synchronization, PCM device support or headroom with decoding under concurrent I/O, rendering and audio.
+**Partial.** The first original netBook run completed the memory and timer probes. The replacement build awaits a device rerun. The measurements run serially. They cannot establish sustained playback, usable A/V synchronization, PCM device support or headroom with decoding under concurrent I/O, rendering and audio.
 
 - Confirm the actual screen mode, RGB565 conversion cost and whether backed-up window updates are consistently visible.
 - Confirm that the stock sound channel opens on the netBook's installed R5 build, accepts sustained A-law, drains cleanly and exposes a useful sample clock. Evaluate a native PCM route or measure PCM-to-A-law conversion at the audio boundary after results arrive.
 - Use device logs to bound usable heap, timer jitter and file throughput across storage types. A clean sequential throughput result leaves interleaved I/O, frame deadlines and drift to later integration tests.
+
+## First netBook run and display fix
+
+The version 1 log confirmed a 640×480 screen in R5 mode 6 (`EColor256`), a 15,625 µs system tick, and 17,768,448 bytes of free system RAM. Thirty observations per timer setting were 1, 5 and 6 ticks for requests of 10, 66.667 and 83.333 ms respectively. Both fixture opens returned `-1` (`KErrNotFound`), so file throughput remains pending. The device reported `WSERV 36` after recording the screen configuration. Display throughput and sound were unavailable in that run.
+
+The benchmark called `RBackedUpWindow::UpdateScreen()` without first calling `MaintainBackup()`. Version 2 enables full backup before activating the window. The R5 SDK accepted and linked the call. The fix awaits another device run. Look for `phase0_log_version=2` and `complete=1` in the replacement log. [Window Server panic reference](https://docs.huihoo.com/symbian/s60-5th-edition-cpp-developers-library-v2.1/GUID-35228542-8C95-4849-A73F-2B4F082F0C44/sdk/doc_source/reference/SystemPanics/WSERVWindowServerPanics.html)

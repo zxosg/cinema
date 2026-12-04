@@ -16,4 +16,4 @@ image = Path("CinemaPhase0.exe").read_bytes()
 assert len(image) >= 124 and image[16:20] == b"EPOC"
 assert struct.unpack_from("<3I", image) == (0x1000007a, 0, 0)
 + cat CinemaPhase0.exe
-+ rm -rf /tmp/tmp.tPZ4hH8VYj
++ rm -rf /tmp/tmp.wwzKPo1Ocp
