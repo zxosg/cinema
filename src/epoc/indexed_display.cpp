@@ -3,7 +3,7 @@
 namespace cinema
 {
 CIndexedDisplay::CIndexedDisplay(const TSize& aSize)
-    : iGroup(iWs), iWindow(iWs), iScreen(0), iGc(0), iBitmap(0), iRow(0),
+    : iGroup(0), iWindow(0), iScreen(0), iGc(0), iBitmap(0), iRow(0),
       iSize(aSize), iConnected(EFalse), iGroupOpen(EFalse), iWindowOpen(EFalse),
       iHasFrame(EFalse)
 {
@@ -37,17 +37,24 @@ void CIndexedDisplay::ConstructL(TSetupTrace aTrace, TAny* aContext)
         iSize.iHeight > screenSize.iHeight)
         User::Leave(KErrNotSupported);
 
-    // Keep the Window Server setup order used by the on-device Phase 0 test.
+    // R5 window client handles bind to the session's command buffer.
+    // Construct the wrappers only after Connect has established the buffer.
+    if (aTrace)
+        aTrace(aContext, _L8("window_group_connect"));
+    iGroup = new(ELeave) RWindowGroup(iWs);
+    User::LeaveIfError(iGroup->Construct(1, EFalse));
+    iGroupOpen = ETrue;
     if (aTrace)
         aTrace(aContext, _L8("window_construct"));
-    User::LeaveIfError(iGroup.Construct(1, EFalse));
-    iGroupOpen = ETrue;
-    User::LeaveIfError(iWindow.Construct(iGroup, EColor256, 2));
+    iWindow = new(ELeave) RBackedUpWindow(iWs);
+    User::LeaveIfError(iWindow->Construct(*iGroup, EColor256, 2));
     iWindowOpen = ETrue;
-    User::LeaveIfError(iWindow.SetExtentErr(TPoint(0, 0), iSize));
-    iWindow.MaintainBackup();
-    iWindow.Activate();
-    iGroup.SetOrdinalPosition(0);
+    if (aTrace)
+        aTrace(aContext, _L8("window_activate"));
+    User::LeaveIfError(iWindow->SetExtentErr(TPoint(0, 0), iSize));
+    iWindow->MaintainBackup();
+    iWindow->Activate();
+    iGroup->SetOrdinalPosition(0);
     if (aTrace)
         aTrace(aContext, _L8("graphics_context"));
     User::LeaveIfError(iScreen->CreateContext(iGc));
@@ -87,9 +94,11 @@ CIndexedDisplay::~CIndexedDisplay()
     delete iBitmap;
     delete iGc;
     if (iWindowOpen)
-        iWindow.Close();
+        iWindow->Close();
+    delete iWindow;
     if (iGroupOpen)
-        iGroup.Close();
+        iGroup->Close();
+    delete iGroup;
     delete iScreen;
     if (iConnected)
         iWs.Close();
@@ -124,10 +133,10 @@ TInt CIndexedDisplay::Present()
 {
     if (!iHasFrame)
         return KErrNotReady;
-    iGc->Activate(iWindow);
+    iGc->Activate(*iWindow);
     iGc->BitBlt(TPoint(0, 0), iBitmap);
     iGc->Deactivate();
-    iWindow.UpdateScreen();
+    iWindow->UpdateScreen();
     iWs.Flush();
     return KErrNone;
 }

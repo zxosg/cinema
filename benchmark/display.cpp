@@ -126,7 +126,7 @@ static void RunL()
     RFile log;
     User::LeaveIfError(log.Replace(fs, KDisplayLog, EFileWrite));
     CleanupClosePushL(log);
-    RecordL(log, _L8("display_log_version"), 2);
+    RecordL(log, _L8("display_log_version"), 3);
     TTimeIntervalMicroSeconds32 period;
     const TInt tickError = UserHal::TickPeriod(period);
     RecordL(log, _L8("tick_period_status"), tickError);

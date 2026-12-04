@@ -152,10 +152,10 @@ sha256sum artifacts/CinemaDisplay.exe
 
 The wrapper sends the probe, backend and header as an archive containing three fixed files. The remote script compiles the two C++ translation units with GCC 3.0 and the Phase 0 MARM ABI flags, links the same SDK startup object and import libraries, and invokes PETRAN. The original build command without `--display` was also rechecked in an isolated output directory. [Display build log](../artifacts/display-build.log)
 
-[CinemaDisplay.exe](../artifacts/CinemaDisplay.exe) is 6,460 bytes. The SDK build and wrapper checked the E32 header. SHA-256:
+[CinemaDisplay.exe](../artifacts/CinemaDisplay.exe) is 6,680 bytes. The SDK build and wrapper checked the E32 header. SHA-256:
 
 ```text
-7faf902d00655a2452ed56b62611baf987ed6cef4248ead8737d3eb08a8ce925
+8ad7869d63053a8c8a3ca07798ace837c2897774dae52e0efc3914923906bfad
 ```
 
 1. Copy the executable to the netBook and open it from the System screen. Preserve any previous `C:\CinemaDisplay.txt` before launch. The probe replaces that file.
@@ -170,4 +170,9 @@ The wrapper sends the probe, backend and header as an archive containing three f
 
 The first netBook launch reported a main-thread `KERN-EXEC 3`. This panic identifies an unhandled exception. The original log was unavailable during diagnosis, so the faulting operation is still unknown. [Symbian kernel panic reference](https://docs.huihoo.com/symbian/s60-5th-edition-cpp-developers-library-v2.1/GUID-35228542-8C95-4849-A73F-2B4F082F0C44/sdk/doc_source/reference/SystemPanics/KernExecPanics.html)
 
-Probe version 2 follows the Phase 0 Window Server setup order, uses a raw heap buffer for the generated RGB input, and flushes progress markers before allocation, display setup, validation, the first upload, present and readback, and cleanup. Setup timings include checkpoint writes in this diagnostic build. The frame timings exclude those writes. Re-run the cross-built image and preserve `C:\CinemaDisplay.txt` even if it ends without `complete=1`. Its last `stage=` line identifies the operation that was about to run. The new image has not yet been rerun on hardware.
+Probe version 2 follows the Phase 0 Window Server setup order, uses a raw heap buffer for the generated RGB input, and flushes progress markers before allocation, display setup, validation, the first upload, present and readback, and cleanup. Setup timings include checkpoint writes in this diagnostic build. The frame timings exclude those writes. Re-run the cross-built image and preserve `C:\CinemaDisplay.txt` even if it ends without `complete=1`. Its last `stage=` line identifies the operation that was about to run. That version was rerun on hardware as described below.
+
+
+The version 2 log ended at `stage=window_construct`, after successful RGB buffer allocation and screen setup. The mounted executable hash matched the version 2 build. Unlike the working Phase 0 code, the original backend constructed its window-group and window wrappers before `RWsSession::Connect()`. The R5 header shows that Window Server client objects keep a command-buffer pointer. Binding these wrappers before the session has its buffer is the likely cause of the exception.
+
+Version 3 constructs both wrappers after connecting and adds separate `window_group_connect`, `window_construct`, and `window_activate` checkpoints. The updated image cross-built successfully. The fix still needs a netBook run. Check for `display_log_version=3` and preserve the log even if the run aborts.

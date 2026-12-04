@@ -27,8 +27,8 @@ private:
     void ConstructL(TSetupTrace aTrace, TAny* aContext);
 
     RWsSession iWs;
-    RWindowGroup iGroup;
-    RBackedUpWindow iWindow;
+    RWindowGroup* iGroup;
+    RBackedUpWindow* iWindow;
     CWsScreenDevice* iScreen;
     CWindowGc* iGc;
     CWsBitmap* iBitmap;
