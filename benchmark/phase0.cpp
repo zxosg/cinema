@@ -7,6 +7,7 @@
 _LIT(KLog, "C:\\CinemaPhase0.txt");
 _LIT(KInternal, "C:\\CinemaRead.bin");
 _LIT(KCard, "D:\\CinemaRead.bin");
+_LIT(KExternal, "E:\\CinemaRead.bin");
 const TInt KReadSize = 8192;
 const TInt KFileSize = 8 * 1024 * 1024;
 const TInt KWidth = 320;
@@ -334,7 +335,7 @@ static void RunL()
     RFile log;
     User::LeaveIfError(log.Replace(fs, KLog, EFileWrite));
     CleanupClosePushL(log);
-    RecordL(log, _L8("phase0_log_version"), 3);
+    RecordL(log, _L8("phase0_log_version"), 4);
     TTimeIntervalMicroSeconds32 period;
     const TInt tickError = UserHal::TickPeriod(period);
     RecordL(log, _L8("tick_period_status"), tickError);
@@ -349,6 +350,9 @@ static void RunL()
     RecordL(log, _L8("read_drive"), 'D');
     TRAPD(card, ReadL(fs, log, KCard));
     RecordL(log, _L8("read_status"), card);
+    RecordL(log, _L8("read_drive"), 'E');
+    TRAPD(external, ReadL(fs, log, KExternal));
+    RecordL(log, _L8("read_status"), external);
     User::LeaveIfError(log.Flush());
 
     TRAPD(timers, TimersL(log));

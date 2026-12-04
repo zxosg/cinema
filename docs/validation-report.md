@@ -28,15 +28,15 @@ sh /path/to/benchmark/build-sdk.sh /path/to/benchmark/phase0.cpp > CinemaPhase0.
 
 Dependencies are the existing SDK headers, GNU MARM release startup object `eexe.o`, and `ws32.lib`, `fbscli.lib`, `gdi.lib`, `efsrv.lib`, `euser.lib`. The toolchain uses GNU `g++`, `ld`, `dlltool`, assembler and PETRAN. The build uses `-O2`, `-march=armv4t`, `-mapcs-32`, `-mshort-load-bytes`, `-msoft-float`, `-fcheck-new` and `-fvtable-thunks`, with the SDK's MARM release defines. It links through `_E32Startup` and converts with PETRAN Build 175, `-nocall` and UIDs `0x1000007a / 0 / 0`.
 
-The delivered [CinemaPhase0.exe](../artifacts/CinemaPhase0.exe) is 8,704 bytes. The build and wrapper checked the E32 magic and UID tuple. Host `file` identified it as a Psion Series 5 executable. SHA-256:
+The delivered [CinemaPhase0.exe](../artifacts/CinemaPhase0.exe) is 8,836 bytes. The build and wrapper checked the E32 magic and UID tuple. Host `file` identified it as a Psion Series 5 executable. SHA-256:
 
 ```text
-41eb8981473a342936334c2e3f2ef662499c725202505803d2756da736ae95b9
+0225b1e5fb3ff0abc02b3a6c944b48934ae53676ec36229a9ef215c1ea46767c
 ```
 
 ## Manual netBook run
 
-1. On a host, create the 8 MiB sequential-read fixture with `dd if=/dev/urandom of=CinemaRead.bin bs=1048576 count=8`. Copy the executable and the fixture to the Psion with PsiWin or CompactFlash. Place the fixture at `C:\CinemaRead.bin`, `D:\CinemaRead.bin`, or both. A missing drive or fixture is logged and the other tests continue.
+1. On a host, create the 8 MiB sequential-read fixture with `dd if=/dev/urandom of=CinemaRead.bin bs=1048576 count=8`. Copy the executable and the fixture to the Psion with PsiWin or CompactFlash. Place the fixture at the root of any drive you want to test, using `C:\CinemaRead.bin`, `D:\CinemaRead.bin`, or `E:\CinemaRead.bin`. A missing drive or fixture is logged and the other tests continue.
 2. On the original netBook, record the displayed EPOC build, free space on the tested drives, card model, power state, and sound volume. Use an audible volume and let existing audio finish. Preserve any previous `C:\CinemaPhase0.txt` before launch, since the benchmark replaces that report.
 3. From the System screen, open the executable. Leave the netBook awake and its display unobstructed. Watch for moving 320×240 colour stripes, then listen for a roughly ten-second tone. Record silence, audible breaks, display artifacts or error dialogs. Symbian documents opening a native setup executable from the System screen in its [R5 SDK installation guide](https://waghornswood.net.nz/Auda/psion/sysdoc/adk/Makesis/Installing_Applications.html).
 4. Copy `C:\CinemaPhase0.txt` off the device. Look for `complete=1` and inspect each subsystem status. Preserve any partial log and the last visible activity if the run aborts. Repeat at least three times and save each report under a distinct filename. Record whether each run is the first after startup, because the two sequential read passes may encounter different caching.
@@ -44,7 +44,7 @@ The delivered [CinemaPhase0.exe](../artifacts/CinemaPhase0.exe) is 8,704 bytes. 
 | Log fields | Interpretation |
 |---|---|
 | `tick_period_us`, `*_ticks` | Seconds = ticks × tick period ÷ 1,000,000. Use elapsed totals for throughput. A zero tick count is below the available resolution. |
-| `read_drive`, `read_bytes`, `read_ticks` | Drive is logged as ASCII decimal, 67 for C and 68 for D. Divide bytes by seconds for sequential throughput. Pass 2 immediately rereads the same fixture. |
+| `read_drive`, `read_bytes`, `read_ticks` | Drive is logged as ASCII decimal, 67 for C, 68 for D, and 69 for E (version 4 onward). Divide bytes by seconds for sequential throughput. Pass 2 immediately rereads the same fixture. |
 | `timer_requested_us`, `timer_min_ticks`, `timer_max_ticks`, `timer_total_ticks` | Compare the 30-request mean and min/max to 10, 66.667 and 83.333 ms. The latter two approximate 15 and 12 fps frame periods. |
 | `screen_mode`, `display_frames`, `display_ticks`, `display_pixel_changes` | Divide frames by seconds, and check that the sampled pixel changed throughout the run. The test uploads 240 RGB565 scanlines, blits, flushes and reads one screen pixel per frame. Readback samples the Window Server result, with visual confirmation still required. |
 | `sound_completed_requests`, `sound_submitted_bytes`, `sound_played_bytes`, `sound_drain_ticks` | A full run submits 100 × 800 bytes at 8,000 samples/s. Compare 80,000 bytes and roughly ten seconds with the driver counter and the audible result. Compare completion and drain timing to estimate buffering. A request or drain timeout returns an error. |
@@ -73,14 +73,14 @@ The device log ended with `complete=1`. The Window Server fix let both display a
 | Display | 180 iterations in 3,493 ticks (54.58 s, 3.30 iterations/s). The sampled screen pixel changed on 51 of 179 transitions. The test included 240 RGB565 scanline uploads per frame, a blit to the 256-colour window, a flush and a pixel readback. This path misses the 12 fps target. The aggregate timing leaves the costs of upload, blit, and readback unresolved. |
 | Audio | The stock driver completed all 100 requests and reported 80,000 bytes played from the 8 kHz mono A-law stream. The measured drain completed after 10.36 s. Audibility and gaps were not reported. |
 | Timers | At a 15.625 ms system tick, the 10 ms requests took 1–3 ticks, 66.667 ms requests took 5–10 ticks, and 83.333 ms requests took 6–45 ticks. The last range includes a 703.125 ms maximum. |
-| Memory | 17,608,704 bytes free system RAM (16.79 MiB). The benchmark process initially reported 7,956 free heap bytes. |
+| Memory | 17,608,836 bytes free system RAM (16.79 MiB). The benchmark process initially reported 7,956 free heap bytes. |
 | File reads | Both fixture opens returned `KErrNotFound`. Throughput remains unmeasured. Use the exact name `CinemaRead.bin` in the root of C: or D:. |
 
 The display result warrants measuring bitmap upload and blit separately and comparing a native `EColor256` staging bitmap. The current elapsed time includes readback overhead. The audio counter is encouraging for A-law output, with audible continuity, PCM handling and synchronized playback still open.
 
 ## Version 3 display comparison
 
-Use the current executable and look for `phase0_log_version=3`. Expect two moving stripe passes followed by the same sound probe. The display test runs 180 frames at 320×240 in each staging mode on the same Window Server surface. `bitmap_mode=7` is RGB565 and `bitmap_mode=6` is indexed. The indexed pass maps the same pattern to the SDK's default palette before timing begins.
+Version 3 logs start with `phase0_log_version=3`. Expect two moving stripe passes followed by the same sound probe. The display test runs 180 frames at 320×240 in each staging mode on the same Window Server surface. `bitmap_mode=7` is RGB565 and `bitmap_mode=6` is indexed. The indexed pass maps the same pattern to the SDK's default palette before timing begins.
 
 Compare `display_ticks` and `display_pixel_changes` for the two passes, and check `display_rgb565_status` and `display_indexed_status`. The breakdown records row pattern construction (`display_pattern_ticks`), scanline upload (`display_upload_ticks`), the blit and Window Server flush (`display_blit_flush_ticks`), and the synchronous pixel readback (`display_readback_ticks`). The readback can include waiting for prior server work. Individual calls are quantized by the tick period, so use aggregate times. This pair measures the complete benchmark paths, including their different per-pixel row construction.
 
@@ -105,3 +105,17 @@ Native staging improved the measured display workload by about 14×. The bulk of
 The internal drive read 8 MiB in 56 ticks (9.14 MiB/s), then 40 ticks (12.80 MiB/s) on the immediate repeat. D: returned `KErrNotFound`. Free system RAM was 8.53 MiB, with the read fixture present. The 30 waits per timer setting were 1, 5 and 6 ticks for requests of 10, 66.667 and 83.333 ms respectively.
 
 Sound returned `-14` (`KErrInUse` per R5 `e32std.h`) before logging capabilities. This points to setup, with the sound channel open the likely failure. The log does not identify what held the resource. Version 2 remains the successful isolated A-law measurement. A rerun with other sound activity stopped can check whether the setup error recurs.
+
+## Drive comparison and version 4
+
+Each successful pass read 8 MiB. The drive letter in the log identifies the fixture location independently of where the executable was launched.
+
+| Submitted log | Fixture drive | Pass 1 ticks / MiB/s | Pass 2 ticks / MiB/s |
+|---|---|---:|---:|
+| `CinemaPhase0_c.txt` | C: | 43 / 11.91 | 55 / 9.31 |
+| `CinemaPhase0_d.txt` | D: | 586 / 0.87 | 416 / 1.23 |
+| `CinemaPhase0_e.txt` | C: | 64 / 8.00 | 46 / 11.13 |
+
+Version 3 probed C: and D: explicitly, so the E-labelled run yielded a second C: sample. All three runs completed. Indexed display took 251 ticks for 180 iterations in each run, and the sound driver reported all 80,000 bytes played in 631–632 ticks. The E-labelled run also recorded a 42-tick maximum (656.25 ms) on a 10 ms timer request.
+
+Version 4 adds the explicit E: fixture path. It was cross-built on Synology and the E32 header verified. To measure E:, run with `E:\CinemaRead.bin` present and check for `phase0_log_version=4`, `read_drive=69`, and `read_status=0`. E: device throughput is pending.
