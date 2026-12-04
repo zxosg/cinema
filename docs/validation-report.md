@@ -1,0 +1,59 @@
+# Phase 0 validation report
+
+## SDK inspection
+
+The Synology MCP server reported `/psion/epoc_cpp_sdk` and GCC `3.0-psion-98r2` in `/psion/gcc-3.0-psion-98r2-9/bin`. It also reported `makmake`, `rcomp`, `makesis` and Wine. MCP workspace evidence was read from:
+
+- `cppapps/SDK/cpp/EPOC32/Include` for `D32SND.H`, `D32SND.INL`, `FBS.H`, `GDI.H`, `W32STD.H`, `E32STD.H` and `E32HAL.H`.
+- `cppapps/SDK/cpp/Epoc32ex/Wscone` and `Graphics` for Window Server and bitmap examples.
+- `cppapps/Projects/fb_er5/src/er5/CMixerThread.cpp` for precedent for the stock A-law path. The alternate mixer header named a newer stream API. The archived SDL project directory contained documentation only, so the probe has no SDL dependency.
+
+## Cross-build check
+
+MCP built E32 Hello successfully (`cfe23325c5c147e1a000bf4e37522df1`). The benchmark was uploaded to the custom MCP compile endpoint (`cf5182164f5a4a38b145eac9ff83d211`), which failed because it omits the SDK header search path. The approved full project build completed on the same container over SSH using the script below.
+
+Run from the checkout with the dedicated identity available to SSH and the verified host key in the local known-hosts file:
+
+```sh
+python3 benchmark/build-over-ssh.py
+file artifacts/CinemaPhase0.exe
+sha256sum artifacts/CinemaPhase0.exe
+```
+
+The wrapper uses `epocsdk@192.168.1.192:2222` with strict host-key checking. The exact compiler, linker and image-conversion commands appear in [build.log](../artifacts/build.log) and [build-sdk.sh](../benchmark/build-sdk.sh). The script runs in a fresh temporary directory on the container. To run it directly inside that container:
+
+```sh
+sh /path/to/benchmark/build-sdk.sh /path/to/benchmark/phase0.cpp > CinemaPhase0.exe 2> build.log
+```
+
+Dependencies are the existing SDK headers, GNU MARM release startup object `eexe.o`, and `ws32.lib`, `fbscli.lib`, `gdi.lib`, `efsrv.lib`, `euser.lib`. The toolchain uses GNU `g++`, `ld`, `dlltool`, assembler and PETRAN. The build uses `-O2`, `-march=armv4t`, `-mapcs-32`, `-mshort-load-bytes`, `-msoft-float`, `-fcheck-new` and `-fvtable-thunks`, with the SDK's MARM release defines. It links through `_E32Startup` and converts with PETRAN Build 175, `-nocall` and UIDs `0x1000007a / 0 / 0`.
+
+The delivered [CinemaPhase0.exe](../artifacts/CinemaPhase0.exe) is 7,776 bytes. The build and wrapper checked the E32 magic and UID tuple. Host `file` identified it as a Psion Series 5 executable. SHA-256:
+
+```text
+349240223e0ccc66542087c2294f69fe3fcc5b7cc00677ca423515ef61b44296
+```
+
+## Manual netBook run
+
+1. On a host, create the 8 MiB sequential-read fixture with `dd if=/dev/urandom of=CinemaRead.bin bs=1048576 count=8`. Copy the executable and the fixture to the Psion with PsiWin or CompactFlash. Place the fixture at `C:\CinemaRead.bin`, `D:\CinemaRead.bin`, or both. A missing drive or fixture is logged and the other tests continue.
+2. On the original netBook, record the displayed EPOC build, free space on the tested drives, card model, power state, and sound volume. Use an audible volume and let existing audio finish. Preserve any previous `C:\CinemaPhase0.txt` before launch, since the benchmark replaces that report.
+3. From the System screen, open the executable. Leave the netBook awake and its display unobstructed. Watch for moving 320×240 colour stripes, then listen for a roughly ten-second tone. Record silence, audible breaks, display artifacts or error dialogs. Symbian documents opening a native setup executable from the System screen in its [R5 SDK installation guide](https://waghornswood.net.nz/Auda/psion/sysdoc/adk/Makesis/Installing_Applications.html).
+4. Copy `C:\CinemaPhase0.txt` off the device. Look for `complete=1` and inspect each subsystem status. Preserve any partial log and the last visible activity if the run aborts. Repeat at least three times and save each report under a distinct filename. Record whether each run is the first after startup, because the two sequential read passes may encounter different caching.
+
+| Log fields | Interpretation |
+|---|---|
+| `tick_period_us`, `*_ticks` | Seconds = ticks × tick period ÷ 1,000,000. Use elapsed totals for throughput. A zero tick count is below the available resolution. |
+| `read_drive`, `read_bytes`, `read_ticks` | Drive is logged as ASCII decimal, 67 for C and 68 for D. Divide bytes by seconds for sequential throughput. Pass 2 immediately rereads the same fixture. |
+| `timer_requested_us`, `timer_min_ticks`, `timer_max_ticks`, `timer_total_ticks` | Compare the 30-request mean and min/max to 10, 66.667 and 83.333 ms. The latter two approximate 15 and 12 fps frame periods. |
+| `screen_mode`, `display_frames`, `display_ticks`, `display_pixel_changes` | Divide frames by seconds, and check that the sampled pixel changed throughout the run. The test uploads 240 RGB565 scanlines, blits, flushes and reads one screen pixel per frame. Readback samples the Window Server result, with visual confirmation still required. |
+| `sound_completed_requests`, `sound_submitted_bytes`, `sound_played_bytes`, `sound_drain_ticks` | A full run submits 100 × 800 bytes at 8,000 samples/s. Compare 80,000 bytes and roughly ten seconds with the driver counter and the audible result. Compare completion and drain timing to estimate buffering. A request or drain timeout returns an error. |
+| `ram_*`, `heap_*` | System RAM and current process heap statistics. Record the values alongside the device configuration. |
+
+## Hardware check and open risks
+
+**Pending.** No original netBook run or hardware measurements are available. The measurements run serially. They cannot establish sustained playback, usable A/V synchronization, PCM device support or headroom with decoding under concurrent I/O, rendering and audio.
+
+- Confirm the actual screen mode, RGB565 conversion cost and whether backed-up window updates are consistently visible.
+- Confirm that the stock sound channel opens on the netBook's installed R5 build, accepts sustained A-law, drains cleanly and exposes a useful sample clock. Evaluate a native PCM route or measure PCM-to-A-law conversion at the audio boundary after results arrive.
+- Use device logs to bound usable heap, timer jitter and file throughput across storage types. A clean sequential throughput result leaves interleaved I/O, frame deadlines and drift to later integration tests.

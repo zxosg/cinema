@@ -1,0 +1,38 @@
+#!/bin/sh
+# Run in the existing Synology SDK container. Source is read from stdin when
+# invoked with "-", and the finished E32 image is written to stdout.
+set -eu
+
+sdk=/psion/epoc_cpp_sdk
+PATH=/psion/gcc-3.0-psion-98r2-9/bin:$PATH
+export PATH
+lib=$sdk/epoc32/release/marm/rel
+scratch=$(mktemp -d)
+trap 'rm -rf "$scratch"' EXIT
+src=${1:-phase0.cpp}
+if [ "$src" = "-" ]; then
+    cat > "$scratch/phase0.cpp"
+else
+    cp "$src" "$scratch/phase0.cpp"
+fi
+cd "$scratch"
+
+# Match the installed SDK's MARM release ABI and E32 startup recipe.
+set -x
+arm-epoc-pe-g++ -c -nostdinc -I "$sdk/epoc32/include" \
+    -march=armv4t -mapcs-32 -mshort-load-bytes -msoft-float \
+    -O2 -fcheck-new -fvtable-thunks \
+    -D__SYMBIAN32__ -D__PSISOFT32__ -D__GCC32__ -D__EPOC32__ \
+    -D__MARM__ -D__EXE__ -DNDEBUG phase0.cpp -o phase0.o >&2
+set -- "$lib/eexe.o" phase0.o "$lib/ws32.lib" "$lib/fbscli.lib" \
+    "$lib/gdi.lib" "$lib/efsrv.lib" "$lib/euser.lib"
+arm-epoc-pe-ld -s -e _E32Startup --base-file phase0.bas -o phase0.pe "$@" >&2
+arm-epoc-pe-dlltool --as=arm-epoc-pe-as --output-exp phase0.exp \
+    --base-file phase0.bas "$@" >&2
+arm-epoc-pe-ld -s -e _E32Startup -o phase0.pe phase0.exp "$@" >&2
+petran phase0.pe CinemaPhase0.exe -nocall -uid1 0x1000007a -uid2 0 -uid3 0 >&2
+python3 -c 'import struct; from pathlib import Path
+image = Path("CinemaPhase0.exe").read_bytes()
+assert len(image) >= 124 and image[16:20] == b"EPOC"
+assert struct.unpack_from("<3I", image) == (0x1000007a, 0, 0)'
+cat CinemaPhase0.exe
