@@ -125,3 +125,17 @@ Version 4 adds the explicit E: fixture path. It was cross-built on Synology and 
 Run `python3 tests/test_avi.py` from the checkout with a C++ compiler, FFmpeg and ffprobe on PATH. The test runner builds the inspector in a temporary directory with `-std=c++98 -Wall -Wextra -Werror -pedantic`. It generates 320×240, 15 fps Cinepak AVI fixtures with 8 kHz mono PCM, covering both sample widths and both stream orders. It compares dimensions, frame rate, sample format, and each packet's type, file offset and size in order with ffprobe. It also checks odd padding, `rec ` nesting, truncated input, oversized chunk lengths, injected source failures and rejection of multi-RIFF OpenDML.
 
 All three tests passed with GCC 15.2.0 and FFmpeg 8.0.1. The portable parser also compiled to an ARMv4T object with GCC `3.0-psion-98r2` via the Synology MCP custom endpoint (build `87fb7e376cbf4e15a2bef74ee20f5e39`). For that object check, the header and implementation were concatenated into one translation unit because the endpoint stages one source file. Phase 1 did not link or run an EPOC application.
+
+## Phase 2 Cinepak decoder checks
+
+Run the portable parser and decoder suite with:
+
+```sh
+PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests -v
+```
+
+The decoder tests compile with strict C++98 warnings and generate deterministic, short 320×240 Cinepak AVI fixtures with FFmpeg 8.0.1. At 12 fps the fixture uses one strip per frame, and at 15 fps it uses four. Both contain keyframes and inter frames. Every decoded RGB24 byte matched FFmpeg's raw output. The host checks also exercise selective grayscale updates, cross-strip inheritance, skipped and repeat blocks, short payloads, uninitialized vector references, bad sizes and output stride guards.
+
+All six host test methods passed with AddressSanitizer and UndefinedBehaviorSanitizer. Leak detection was disabled because the sandbox prevents LeakSanitizer from operating.
+
+GCC `3.0-psion-98r2` compiled the standalone header-plus-implementation probe to an ARMv4T object via the Synology MCP server (build `29d3ae9eb9e94e468c88bcb3af6b3f0d`). The object check did not run the decoder on the netBook. Decoder throughput, colour mapping cost and playback frame deadlines remain unmeasured.

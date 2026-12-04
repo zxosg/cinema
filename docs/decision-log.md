@@ -21,3 +21,9 @@ Use native `EColor256` staging through Window Server as the display baseline for
 ## Phase 1 AVI parsing
 
 Use sequential `movi` traversal over a caller-owned random-read source. This preserves packet interleaving and keeps a bounded reader independent of EPOC, decoder buffers and AVI index variations. Retain the AVI stream time bases and starts so playback can later decide how to schedule packets. Format restrictions match the initial conversion and playback target. Codec payload checks will belong to the decoder.
+
+## Phase 2 Cinepak reconstruction
+
+Implement the Cinepak bitstream directly from Tim Ferguson's reverse-engineered AVI/QT format description. Check compatibility against FFmpeg's output. FFmpeg's decoder is LGPL-2.1-or-later and runs here as an external reference executable. No third-party decoder source or code tables are included in Cinema. [Cinepak format description](https://multimedia.cx/mirror/cinepak.txt) · [FFmpeg decoder and license notice](https://www.ffmpeg.org/doxygen/trunk/cinepak_8c_source.html)
+
+Use RGB24 as the portable reference output. Keep native indexed staging in the display backend so palette lookup and display performance can be evaluated separately. Platform integration and on-device performance measurements remain later phases.
