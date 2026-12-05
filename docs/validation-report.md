@@ -366,4 +366,4 @@ PLPTools transferred and read back `E:\Cinema-0.2.4.sis`. The two isolated displ
 | 2:1 | 570.96 ms/frame | 88.54 ms/frame | 6.45× |
 | Full screen | 568.68 ms/frame | 88.54 ms/frame | 6.42× |
 
-At 640×480 the measured isolated display path is about 11.3 iterations/s and still exceeds the 83.3 ms budget for 12 fps. Integrated playback at the new zooms remains unmeasured. The host reports are in `artifacts/netbook/indexed-zoom-9zpkv37c/`.
+At 640×480 the measured isolated display path is about 11.3 iterations/s and still exceeds the 83.3 ms budget for 12 fps. The user confirmed that the 0.2.4 device test passed. Integrated frame rates at the new zooms were not reported. The host reports are in `artifacts/netbook/indexed-zoom-9zpkv37c/`.

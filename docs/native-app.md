@@ -13,6 +13,8 @@ The default is 12 fps. The converter fits the picture into 320×240, pads the fr
 
 ## Install and play
 
+For serial deployments, copy future SIS installers to the root of C:.
+
 1. Transfer [Cinema.sis](../artifacts/app/Cinema.sis) and an AVI to the netBook. Open the SIS in System and select an installation drive. The package installs the app, its menu resource and the playback worker under `\System\Apps\Cinema\`.
 2. From Extras, open Cinema. If needed, use System to open `Cinema.app` in the installation directory. The app uses the stock EPOC icon. [R5 application information files](https://waghornswood.net.nz/Auda/psion/sysdoc/adk/DevTools/Tool_Guide_aiftool.html)
 3. Choose **File → Open AVI** or press **Ctrl+O** and select the clip. The AVI can be on a different drive from the app. **Ctrl+S** stops playback and **Ctrl+E** closes Cinema.
