@@ -840,3 +840,18 @@ alternate physical depth is pending a way to reproduce the change.
 On the netBook, check the panel and close control, F round trips from
 0.5:1, 1:1 and 2:1, Stop while looping, and settings after reopening.
 Also verify playlist advance with looping off.
+
+## Cinema 0.3.13 compact layout and playlist drafts
+
+The panel remains 320 pixels wide. Check that the labels, metadata,
+volume percentage, and time share a vertically centred row baseline.
+Open stays in the File menu and on Ctrl+O. Check Play/Pause, Stop, Prev,
+Next, Zoom and Loop in the six-button row. Prev and Next should dim
+at the respective ends of the saved playlist.
+
+With a saved queue, open the playlist, add one clip, and remove another.
+Cancel, reopen, and check the original queue and selection. Repeat with
+Esc and while a clip advances automatically. Make the same edits and
+press OK. Restart Cinema and verify the edited queue and selection.
+While the draft is open, main controls and automatic advance should
+continue using the saved queue.

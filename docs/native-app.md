@@ -95,13 +95,13 @@ because Cinema rebuilds the Cinepak decoder state from the beginning.
 
 ## Playlist
 
-Open **Playlist → Show playlist** or press **Ctrl+L**. The pane starts hidden. Add
-Cinepak AVI clips with **Add**, select a row and press Enter or double-tap
-to play it. **Prev** and **Next** switch clips. **Remove** or Delete
-removes the selected entry from the queue. The list advances after
-natural completion and stops at the last entry. Esc closes the playlist.
-Choosing full screen closes the pane so the player receives keyboard
-shortcuts again. The queue order, selected row and last folder are saved
+Open **Playlist → Show playlist** or press **Ctrl+L**. The pane starts hidden. Add or remove
+Cinepak AVI clips in the draft queue. **OK** saves the edits and closes the
+pane. **Cancel** or Esc closes it and discards draft edits. Enter or
+double-tap can play an entry already in the saved queue. The player's
+**Prev** and **Next** buttons navigate the saved queue, which advances on
+natural completion unless looping is enabled. Choosing full screen closes
+the pane. The saved queue order, selected row, and last folder are stored
 beside the installed app.
 
 ## Cinema 0.3.7 controls and credits

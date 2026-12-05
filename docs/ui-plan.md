@@ -78,3 +78,22 @@ style, but the body blends into the desktop and the buttons look heavier.
 The screenshot supports the layout comparison. Close-button hit testing,
 title-bar dragging, and the `F` round trip still need on-device
 verification after implementation.
+
+## Revised player buttons and playlist editing
+
+Keep the main panel 320 pixels wide. Use a shared, vertically centred
+text baseline per row for bold labels and normal-weight values. Put the
+zoom ratio in the File row, keep format details on one line, and show
+Loop On/Off beside the volume meter. Place elapsed and total time beside
+the progress meter.
+
+The main button row is **Play/Pause · Stop · Prev · Next · Zoom · Loop**.
+Keep **Open AVI** in the File menu and on Ctrl+O. Prev and Next navigate
+the saved playlist. The Loop button and Playback menu share one setting.
+
+The playlist pane's button row is **Add · Remove · Cancel · OK**. Opening
+the pane creates an editable copy of the saved queue. Add and Remove
+affect that copy. **OK** saves the edited queue and closes the pane.
+**Cancel** or Esc closes the pane and discards unsaved edits. Playback
+and automatic advance continue to use the saved queue while edits are
+pending.
