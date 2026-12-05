@@ -746,3 +746,30 @@ zoom before applying a tap or indexing a label. Open the same AVI and
 verify the worker begins in the selected zoom and the UI remains open.
 Repeat file opening after closing and reopening Cinema, then check
 playlist navigation, seeking, retained zoom, and About.
+
+## Cinema 0.3.9 menus and bundled recognizer
+
+The ER5 ARM build passed at `-O2`, all 11 host tests passed, and the
+SIS build confirmed it contains the exact RDL payload and MIT text.
+PLPTools read back the installer byte for byte from the netBook.
+The previous recognizer was present on C: before this update.
+
+1. Install 0.3.9. Open a supported Cinepak/PCM AVI directly from System,
+   first with Cinema closed and then with Cinema already open. Try a
+   different drive if available and confirm an unsupported AVI is left
+   available to its ordinary handler.
+2. Press F from the player and from the playlist. Check that a 320×240
+   test clip uses the direct LCD path when eligible. Verify menu and
+   focus handoffs, black borders, and that the shortcut does not fire
+   inside the file picker.
+3. Check playlist navigation, five-second seeks while playing or paused,
+   retained zoom across playlist advance, and About on the LCD.
+4. Repeat the 12/15 fps playback and suspend/resume checks on this build.
+
+An isolated R5 probe loaded the installed recognizer and the bundled
+candidate in separate runs. Each selected Cinema's app UID
+`0x0F9C2B74` for `C:\Rec039Good.avi`. The probe stopped after reporting
+that UID and did not verify cleanup, rejection of the negative fixture,
+or normal System dispatch. Those checks remain open. The positive
+and negative fixtures are on C: for the System test.
+[Candidate probe log](../artifacts/netbook/recog-039-_1v5j56c/transfer/Rec039.txt)

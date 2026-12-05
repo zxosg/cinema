@@ -39,7 +39,12 @@ The left panel follows the PatiSonic layout pattern of track information above n
 - Choose **0.5:1**, **1:1**, **2:1** or **Full screen** from the Zoom menu. At 320×240, 2:1 and Full screen both fill the netBook's 640×480 LCD. Tap a full-display video to return to the previous smaller zoom.
 - **Vol −**, **Vol +** and **Mute** adjust Cinema's volume from 0% to 100%. The already buffered audio can take a moment to reflect the change.
 
-Install [Cinema-AVI.sis](../artifacts/app/Cinema-AVI.sis) after installing Cinema to enable opening a supported AVI directly from System. The recognizer checks the container and stream formats before claiming the file. The recognizer is a separate package so it can also be removed independently.
+Cinema 0.3.9 installs the AVI recognizer with the main SIS. It registers
+the recognizer in `C:\System\Recogs` even when the app is installed on
+another drive. The recognizer checks the container and stream formats
+before claiming an AVI. If the EPOC installer reports a conflict with
+the older standalone recognizer, remove that legacy package from
+Add/Remove before installing the bundled version.
 
 ## Fast full screen (netBook)
 
@@ -90,7 +95,7 @@ because Cinema rebuilds the Cinepak decoder state from the beginning.
 
 ## Playlist
 
-Open **File → Playlist** or press **Ctrl+L**. The pane starts hidden. Add
+Open **Playlist → Show playlist** or press **Ctrl+L**. The pane starts hidden. Add
 Cinepak AVI clips with **Add**, select a row and press Enter or double-tap
 to play it. **Prev** and **Next** switch clips. **Remove** or Delete
 removes the selected entry from the queue. The list advances after
@@ -101,13 +106,21 @@ beside the installed app.
 
 ## Cinema 0.3.7 controls and credits
 
-Use **Ctrl+I** or **File → Add to playlist** to add an AVI. Playlist
+Use **Ctrl+I** or **Playlist → Add AVI** to add an AVI. Playlist
 rows use 8-point Arial. Up and Down move the selection while the
-playlist is open. Left and Right still seek, and the File menu has
+playlist is open. Left and Right still seek, and the Playback menu has
 Back and Forward commands for five-second jumps.
 
 The Zoom button can select 2:1. If the enlarged canvas cannot fit above
 the controls, it is centered on the screen. Tap it to go back to the
 smaller zoom. The selected zoom is reused across clips and playlist
-advance. **File → About Cinema** shows the ARM build and credits.
+advance. **About → About Cinema** shows the ARM build and credits.
 The complete MIT text is installed as `LICENSE.txt` beside Cinema.
+
+## Cinema 0.3.9 menus
+
+**File** opens clips and closes Cinema. **Playback** contains transport and
+five-second seeks. **Playlist** contains queue actions. **Zoom** contains
+sizing and black borders, **Audio** contains volume and mute, and **About**
+contains build and credit information. Press **F** from the player or
+playlist to select fast full screen directly.

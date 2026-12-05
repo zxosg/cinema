@@ -12,7 +12,7 @@
 #include <eiklbi.h>
 #include <eiksbfrm.h>
 #include <e32keys.h>
-#include "avi.h"
+#include "avi_file.h"
 #include "view_options.h"
 #include "trace.h"
 #include <eikon.rsg>
@@ -25,28 +25,6 @@ namespace
 const TUid KCinemaUid = {0x0F9C2B74};
 _LIT(KWorker, "CinemaPlayer.exe");
 _LIT(KAviExtension, ".avi");
-
-// The GUI only inspects headers. Keep its file adapter stack-sized and
-// leave caching to the playback worker.
-class THeaderSource : public cinema::AviSource
-{
-public:
-    THeaderSource(RFile& aFile, TInt aSize) : iFile(aFile), iSize(aSize) {}
-    cinema::AviOffset Size() const { return iSize; }
-
-    bool Read(cinema::AviOffset aOffset, cinema::AviByte* aBytes, unsigned int aCount)
-    {
-        if (aOffset > iSize || aCount > iSize - aOffset)
-            return false;
-        TPtr8 destination(aBytes, 0, aCount);
-        return iFile.Read(aOffset, destination, aCount) == KErrNone &&
-            destination.Length() == static_cast<TInt>(aCount);
-    }
-
-private:
-    RFile& iFile;
-    cinema::AviOffset iSize;
-};
 
 class CPlayerProcess : public CActive
 {
@@ -365,6 +343,8 @@ private:
                 return EKeyWasNotConsumed;
             iUi.HandleCommandL((aKey.iModifiers & EModifierShift) ? ECinemaZoomOut : ECinemaZoomIn);
         }
+        else if (aKey.iCode == 'f' || aKey.iCode == 'F')
+            iUi.HandleCommandL(ECinemaFastFull);
         else if (aKey.iCode == EKeyEnter || aKey.iCode == ' ')
             iUi.HandleCommandL(ECinemaPlay);
         else if (aKey.iCode == EKeyEscape)
@@ -616,7 +596,9 @@ private:
     {
         if (aType != EEventKey || (aKey.iModifiers & EModifierCtrl))
             return EKeyWasNotConsumed;
-        if (aKey.iCode == EKeyEscape)
+        if (aKey.iCode == 'f' || aKey.iCode == 'F')
+            iUi.HandleCommandL(ECinemaFastFull);
+        else if (aKey.iCode == EKeyEscape)
             iUi.HandleCommandL(ECinemaPlaylist);
         else if (aKey.iCode == EKeyEnter)
             iUi.HandleCommandL(ECinemaQueuePlay);
@@ -671,7 +653,7 @@ public:
     {
         BaseConstructL();
         iTrace.Replace(iEikonEnv->FsSession(), _L("C:\\CinemaUi.txt"), EFileWrite);
-        Trace(iTrace, _L8("ui_version"), 308);
+        Trace(iTrace, _L8("ui_version"), 309);
         User::LeaveIfError(iOptions.CreateGlobal(cinema::KViewOptions, 4096, 4096));
         // R5 can expose old page contents when a named chunk is created.
         Mem::FillZ(iOptions.Base(), sizeof(cinema::TViewOptions));
@@ -791,7 +773,10 @@ private:
             AddQueueItemL();
             break;
         case ECinemaAbout: AboutL(); break;
-        case ECinemaQueueRemove: RemoveQueueItemL(); break;
+        case ECinemaQueueRemove:
+            if (iPaneOnStack)
+                RemoveQueueItemL();
+            break;
         case ECinemaQueuePlay: PlayQueueL(iPlaylist->Selected()); break;
         case ECinemaQueuePrevious: StepQueueL(-1); break;
         case ECinemaQueueNext: StepQueueL(1); break;
@@ -885,10 +870,23 @@ private:
         HideVideoForUiL();
         CEikAppUi::DynInitMenuPaneL(aResourceId, aMenuPane);
         if (aResourceId == R_CINEMA_FILE)
+            aMenuPane->SetItemDimmed(ECinemaOpen, iProcess->Running());
+        if (aResourceId == R_CINEMA_PLAYBACK)
         {
             const TBool active = iProcess->Running();
+            aMenuPane->SetItemDimmed(ECinemaPlay, !active && !iInput.Length());
+            aMenuPane->SetItemDimmed(ECinemaStop, !active);
             aMenuPane->SetItemDimmed(ECinemaSeekBack, !active);
             aMenuPane->SetItemDimmed(ECinemaSeekForward, !active);
+        }
+        if (aResourceId == R_CINEMA_PLAYLIST)
+        {
+            const TBool hasClips = iQueue->Count() > 0;
+            aMenuPane->SetItemTextL(ECinemaPlaylist,
+                iPaneOnStack ? _L("Hide playlist") : _L("Show playlist"));
+            aMenuPane->SetItemDimmed(ECinemaQueueRemove, !hasClips || !iPaneOnStack);
+            aMenuPane->SetItemDimmed(ECinemaQueuePrevious, !hasClips);
+            aMenuPane->SetItemDimmed(ECinemaQueueNext, !hasClips);
         }
         if (aResourceId == R_CINEMA_ZOOM)
         {
@@ -974,7 +972,7 @@ private:
     {
         iMenuResume->Cancel();
         HideVideoForUiL();
-        TRAPD(result, CEikonEnv::InfoWinL(_L("Cinema 0.3.8 | EPOC R5 ARM build 308"),
+        TRAPD(result, CEikonEnv::InfoWinL(_L("Cinema 0.3.9 | EPOC R5 ARM build 309"),
             _L("Cinema contributors | PatiSonic UI | MIT License")));
         RequestVisibility(ETrue);
         User::LeaveIfError(result);
@@ -1126,7 +1124,7 @@ private:
     {
         if (!iQueue->Count())
             return;
-        const TInt selected = iPlaylist->Selected();
+        const TInt selected = iPaneOnStack ? iPlaylist->Selected() : iQueueSelection;
         const TInt from = iQueueCurrent >= 0 ? iQueueCurrent : selected;
         PlayQueueL(Max(0, Min(from + aDirection, iQueue->Count() - 1)));
     }
@@ -1292,7 +1290,7 @@ private:
         User::LeaveIfError(file.Size(length));
         if (length < 0)
             User::Leave(KErrCorrupt);
-        THeaderSource source(file, length);
+        cinema::AviHeaderSource source(file, length);
         cinema::AviReader reader;
         Trace(iTrace, _L8("inspect_input"));
         const cinema::AviResult result = reader.Open(source);

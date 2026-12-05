@@ -7,6 +7,27 @@
 
 namespace cinema
 {
+// Inspect only AVI headers without allocating a playback cache.
+class AviHeaderSource : public AviSource
+{
+public:
+    AviHeaderSource(RFile& aFile, TInt aSize) : iFile(aFile), iSize(aSize > 0 ? aSize : 0) {}
+    AviOffset Size() const { return iSize; }
+
+    bool Read(AviOffset aOffset, AviByte* aBytes, unsigned int aCount)
+    {
+        if (aOffset > iSize || aCount > iSize - aOffset)
+            return false;
+        TPtr8 destination(aBytes, 0, aCount);
+        return iFile.Read(aOffset, destination, aCount) == KErrNone &&
+            destination.Length() == static_cast<TInt>(aCount);
+    }
+
+private:
+    RFile& iFile;
+    const AviOffset iSize;
+};
+
 // Cache structural reads separately for each AVI reader. Payload reads
 // reuse cached bytes and read the rest directly into caller-owned buffers.
 class AviFileSource : public AviSource

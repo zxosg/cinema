@@ -25,22 +25,46 @@ RESOURCE HOTKEYS r_cinema_hotkeys
 
 RESOURCE MENU_BAR r_cinema_menu
 {
-    titles = { MENU_TITLE { menu_pane = r_cinema_file; txt = "File"; }, MENU_TITLE { menu_pane = r_cinema_zoom; txt = "Zoom"; }, MENU_TITLE { menu_pane = r_cinema_audio; txt = "Audio"; } };
+    titles =
+    {
+        MENU_TITLE { menu_pane = r_cinema_file; txt = "File"; },
+        MENU_TITLE { menu_pane = r_cinema_playback; txt = "Playback"; },
+        MENU_TITLE { menu_pane = r_cinema_playlist; txt = "Playlist"; },
+        MENU_TITLE { menu_pane = r_cinema_zoom; txt = "Zoom"; },
+        MENU_TITLE { menu_pane = r_cinema_audio; txt = "Audio"; },
+        MENU_TITLE { menu_pane = r_cinema_about; txt = "About"; }
+    };
 }
 
 RESOURCE MENU_PANE r_cinema_file
 {
     items =
     {
-        MENU_ITEM { command = ECinemaOpen; txt = "Open AVI..."; },
-        MENU_ITEM { command = ECinemaPlay; txt = "Play/Pause"; },
-        MENU_ITEM { command = ECinemaPlaylist; txt = "Playlist"; },
-        MENU_ITEM { command = ECinemaQueueAdd; txt = "Add to playlist"; },
-        MENU_ITEM { command = ECinemaSeekBack; txt = "Back 5 seconds"; },
-        MENU_ITEM { command = ECinemaSeekForward; txt = "Forward 5 seconds"; },
-        MENU_ITEM { command = ECinemaAbout; txt = "About Cinema"; },
-        MENU_ITEM { command = ECinemaStop; txt = "Stop"; },
-        MENU_ITEM { command = EEikCmdExit; txt = "Close"; }
+        MENU_ITEM { command = ECinemaOpen; txt = "Open AVI..."; extratxt = "Ctrl+O"; },
+        MENU_ITEM { command = EEikCmdExit; txt = "Close"; extratxt = "Ctrl+E"; }
+    };
+}
+
+RESOURCE MENU_PANE r_cinema_playback
+{
+    items =
+    {
+        MENU_ITEM { command = ECinemaPlay; txt = "Play / Pause"; extratxt = "Space"; },
+        MENU_ITEM { command = ECinemaStop; txt = "Stop"; extratxt = "Esc"; flags = EEikMenuItemSeparatorAfter; },
+        MENU_ITEM { command = ECinemaSeekBack; txt = "Back 5 seconds"; extratxt = "Left"; },
+        MENU_ITEM { command = ECinemaSeekForward; txt = "Forward 5 seconds"; extratxt = "Right"; }
+    };
+}
+
+RESOURCE MENU_PANE r_cinema_playlist
+{
+    items =
+    {
+        MENU_ITEM { command = ECinemaPlaylist; txt = "Show playlist"; extratxt = "Ctrl+L"; },
+        MENU_ITEM { command = ECinemaQueueAdd; txt = "Add AVI..."; extratxt = "Ctrl+I"; },
+        MENU_ITEM { command = ECinemaQueueRemove; txt = "Remove selected"; },
+        MENU_ITEM { command = ECinemaQueuePrevious; txt = "Previous clip"; },
+        MENU_ITEM { command = ECinemaQueueNext; txt = "Next clip"; }
     };
 }
 
@@ -52,7 +76,7 @@ RESOURCE MENU_PANE r_cinema_zoom
         MENU_ITEM { command = ECinemaNative; txt = "1:1"; },
         MENU_ITEM { command = ECinemaDouble; txt = "2:1"; },
         MENU_ITEM { command = ECinemaFull; txt = "Full screen"; },
-        MENU_ITEM { command = ECinemaFastFull; txt = "Fast full screen (netBook)"; },
+        MENU_ITEM { command = ECinemaFastFull; txt = "Fast full screen (netBook)"; extratxt = "F"; },
         MENU_ITEM { command = ECinemaBlackBorders; txt = "Black borders: On"; }
     };
 }
@@ -62,8 +86,14 @@ RESOURCE MENU_PANE r_cinema_audio
 {
     items =
     {
-        MENU_ITEM { command = ECinemaVolumeDown; txt = "Volume down"; },
-        MENU_ITEM { command = ECinemaVolumeUp; txt = "Volume up"; },
-        MENU_ITEM { command = ECinemaMute; txt = "Mute/Unmute"; }
+        MENU_ITEM { command = ECinemaVolumeDown; txt = "Volume down"; extratxt = "Down"; },
+        MENU_ITEM { command = ECinemaVolumeUp; txt = "Volume up"; extratxt = "Up"; },
+        MENU_ITEM { command = ECinemaMute; txt = "Mute / Unmute"; extratxt = "Ctrl+U"; }
     };
+}
+
+
+RESOURCE MENU_PANE r_cinema_about
+{
+    items = { MENU_ITEM { command = ECinemaAbout; txt = "About Cinema..."; } };
 }

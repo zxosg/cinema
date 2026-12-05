@@ -89,3 +89,17 @@ levels when the driver accepts the setting. Use the nearest supported
 preset when numeric volume is unavailable or rejected, and software
 attenuation when neither setting succeeds. Keep the player compact by
 adapting PatiSonic's native grid and font sizing and defaulting to 0.5:1.
+
+## Cinema 0.3.9 menu and recognizer installation
+
+PatiSonic groups file operations, navigation, settings and About under
+separate headings and shows shortcuts beside frequent commands. Cinema's
+File menu had accumulated playback, seek, playlist and About actions.
+Split them into Playback, Playlist, and About while keeping separate Zoom
+and Audio headings. Dim commands that cannot run in the current state.
+
+Install the Cinema AVI recognizer on C: through the main package. The
+original netBook already had a Cinema recognizer under `C:\System\Recogs`.
+Reuse that path for the bundled registration and share the GUI's bounded
+header reader with the recognizer. Keeping its format checks avoids
+claiming AVI files with other codecs.

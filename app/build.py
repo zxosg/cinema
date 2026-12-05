@@ -14,7 +14,7 @@ def main():
     core = directory.parent / "src"
     output = directory.parent / "artifacts" / "app"
     output.mkdir(parents=True, exist_ok=True)
-    names = ("Cinema.app", "Cinema.rsc", "CinemaPlayer.exe", "Cinema.sis", "Cinema.rdl", "Cinema-AVI.sis")
+    names = ("Cinema.app", "Cinema.rsc", "CinemaPlayer.exe", "Cinema.sis", "Cinema.rdl")
     archive = io.BytesIO()
     license_text = directory.parent / "LICENSE"
     with tarfile.open(fileobj=archive, mode="w") as sources:
@@ -23,7 +23,7 @@ def main():
             (directory, ("cinema",), (".cpp", ".def", ".hrh", ".rss", ".pkg")),
             (directory, ("worker",), (".cpp",)),
             (directory, ("trace",), (".h",)),
-            (directory, ("recognizer",), (".cpp", ".def", ".pkg")),
+            (directory, ("recognizer",), (".cpp", ".def")),
             (core, ("avi", "cinepak", "pcm_alaw", "playback_clock"), (".cpp", ".h")),
             (core / "epoc", ("view_options", "indexed_scale"), (".h",)),
             (core / "epoc", ("avi_file", "avi_playback", "indexed_display", "pcm_audio"),
@@ -63,8 +63,7 @@ def main():
     if b"Open AVI..." not in files["Cinema.rsc"]:
         raise SystemExit("RSC does not contain the expected File menu")
     for name, uid, payloads in (
-        ("Cinema.sis", 0x0F9C2B74, ("Cinema.app", "Cinema.rsc", "CinemaPlayer.exe")),
-        ("Cinema-AVI.sis", 0x0F9C2B75, ("Cinema.rdl",)),
+        ("Cinema.sis", 0x0F9C2B74, ("Cinema.app", "Cinema.rsc", "CinemaPlayer.exe", "Cinema.rdl")),
     ):
         package = files[name]
         if len(package) < 32 or struct.unpack_from("<I", package)[0] != uid:

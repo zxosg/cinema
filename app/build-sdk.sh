@@ -53,7 +53,7 @@ arm-epoc-pe-objdump -p cinema.pe | sed -n '/Ordinal Base/,+13p'
 petran cinema.pe Cinema.app -nocall -uid1 0x10000079 -uid2 0x1000006c -uid3 0x0f9c2b74
 
 compile recognizer.cpp DLL
-set -- "$lib/edll.o" recognizer.o avi_file.o avi.o "$lib/apparc.lib" "$lib/efsrv.lib" "$lib/euser.lib"
+set -- "$lib/edll.o" recognizer.o avi.o "$lib/apparc.lib" "$lib/efsrv.lib" "$lib/euser.lib"
 arm-epoc-pe-ld -s --dll -e _E32Dll --base-file recognizer.bas -o recognizer.pe "$@"
 arm-epoc-pe-dlltool --as=arm-epoc-pe-as --def recognizer.def \
     --dllname 'Cinema[0f9c2b75].rdl' --base-file recognizer.bas --output-exp recognizer.exp "$@"
@@ -69,6 +69,5 @@ link_image _E32Startup "$lib/eexe.o" worker.o avi.o cinepak.o pcm_alaw.o playbac
     "$lib/fbscli.lib" "$lib/gdi.lib" "$lib/efsrv.lib" "$lib/euser.lib"
 petran image.pe CinemaPlayer.exe -nocall -uid1 0x1000007a -uid2 0 -uid3 0
 wine "$sdk/epoc32/tools/makesis.exe" cinema.pkg Cinema.sis
-wine "$sdk/epoc32/tools/makesis.exe" recognizer.pkg Cinema-AVI.sis
 wineserver -w
-tar -cf - Cinema.app Cinema.rsc CinemaPlayer.exe Cinema.sis Cinema.rdl Cinema-AVI.sis >&3
+tar -cf - Cinema.app Cinema.rsc CinemaPlayer.exe Cinema.sis Cinema.rdl >&3

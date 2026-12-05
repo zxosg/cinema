@@ -1,7 +1,8 @@
 &EN
-#{"Cinema"},(0x0F9C2B74),0,3,8
+#{"Cinema"},(0x0F9C2B74),0,3,9
 "Cinema.app"-"!:\System\Apps\Cinema\Cinema.app"
 "Cinema.rsc"-"!:\System\Apps\Cinema\Cinema.rsc"
 "CinemaPlayer.exe"-"!:\System\Apps\Cinema\CinemaPlayer.exe"
 
 "LICENSE.txt"-"!:\System\Apps\Cinema\LICENSE.txt"
+"Cinema.rdl"-"C:\System\Recogs\Cinema.rdl"
