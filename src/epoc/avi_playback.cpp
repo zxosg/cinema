@@ -1,0 +1,351 @@
+#include "avi_playback.h"
+
+#include <e32hal.h>
+
+#include "avi_file.h"
+#include "cinepak.h"
+#include "indexed_display.h"
+#include "pcm_audio.h"
+#include "playback_clock.h"
+
+namespace cinema
+{
+namespace
+{
+const TUint KMaxPacket = 256 * 1024;
+const TUint KMaxSamples = 0x7fffffffU;
+
+void CheckAviL(AviResult aStatus)
+{
+    switch (aStatus)
+    {
+    case AviOk:
+        return;
+    case AviUnsupported:
+        User::Leave(KErrNotSupported);
+        break;
+    case AviIoError:
+        User::Leave(KErrGeneral);
+        break;
+    default:
+        User::Leave(KErrCorrupt);
+    }
+}
+
+class CPlayback : public CBase, public MPcmAudioObserver
+{
+public:
+    CPlayback(RFile& aFile, TPlaybackStats& aStats)
+        : iFile(aFile), iStats(aStats), iVideoSource(aFile), iAudioSource(aFile),
+          iDisplay(0), iAudio(0), iTimer(0), iRgb(0), iPacket(0), iStride(0),
+          iRgbBytes(0), iAudioOffset(0), iAudioLeft(0), iBlockAlign(0), iQueued(0),
+          iStartTick(0), iLastAdvance(0), iDrainTick(0), iError(KErrNone),
+          iFormat(PcmSigned16LE), iAudioEnd(EFalse), iAudioPending(EFalse),
+          iAudioDrained(EFalse), iVideoEnd(EFalse), iStaged(EFalse)
+    {
+    }
+
+    ~CPlayback()
+    {
+        delete iTimer;
+        delete iAudio;
+        delete iDisplay;
+        User::Free(iPacket);
+        User::Free(iRgb);
+    }
+
+    void PlayL(TPlaybackStageTrace aTrace, TAny* aContext)
+    {
+        Mark(TPlaybackStats::EOpen, aTrace, aContext);
+        TInt fileSize = 0;
+        User::LeaveIfError(iFile.Size(fileSize));
+        iVideoSource.SetSize(fileSize);
+        iAudioSource.SetSize(fileSize);
+        CheckAviL(iVideoReader.Open(iVideoSource));
+        CheckAviL(iAudioReader.Open(iAudioSource));
+        const AviFormat& format = iVideoReader.Format();
+        // Initial timestamps for the first supported conversion profile are zero.
+        if (format.width > 320 || format.height > 240 ||
+            format.videoStart || format.audioStart ||
+            !iVideoClock.Reset(format.videoRate, format.videoScale))
+            User::Leave(KErrNotSupported);
+
+        iStats.iVideoRate = format.videoRate;
+        iStats.iVideoScale = format.videoScale;
+        iStats.iPcmBits = format.audioBits;
+        iBlockAlign = format.audioBlockAlign;
+        iFormat = format.audioBits == 16 ? PcmSigned16LE : PcmUnsigned8;
+
+        TTimeIntervalMicroSeconds32 tick;
+        User::LeaveIfError(UserHal::TickPeriod(tick));
+        if (tick.Int() <= 0 || tick.Int() > 1000000)
+            User::Leave(KErrNotSupported);
+        iStats.iTickUs = tick.Int();
+
+        Mark(TPlaybackStats::EAllocate, aTrace, aContext);
+        iStride = format.width * 3;
+        iRgbBytes = iStride * format.height;
+        iRgb = static_cast<TUint8*>(User::AllocL(iRgbBytes));
+        iPacket = static_cast<TUint8*>(User::AllocL(KMaxPacket));
+        if (iDecoder.Reset(iRgb, iRgbBytes, format.width, format.height, iStride) != CinepakOk)
+            User::Leave(KErrNotSupported);
+
+        Mark(TPlaybackStats::EDisplay, aTrace, aContext);
+        iDisplay = CIndexedDisplay::NewL(TSize(format.width, format.height));
+        Mark(TPlaybackStats::EAudio, aTrace, aContext);
+        iAudio = CPcmAudio::NewL(*this);
+        iTimer = CPeriodic::NewL(CActive::EPriorityLow);
+
+        Mark(TPlaybackStats::EPrime, aTrace, aContext);
+        ReadVideoL();
+        if (iVideoEnd)
+            User::Leave(KErrCorrupt);
+        UploadL();
+
+        Mark(TPlaybackStats::EPlayback, aTrace, aContext);
+        iStartTick = iLastAdvance = User::TickCount();
+        FeedAudioL();
+        if (!iAudioPending)
+            User::Leave(KErrCorrupt);
+        iTimer->Start(1, 10000, TCallBack(Tick, this));
+        CActiveScheduler::Start();
+        iStats.iElapsedTicks = User::TickCount() - iStartTick;
+        iTimer->Cancel();
+        iAudio->Stop();
+        User::LeaveIfError(iError);
+        Mark(TPlaybackStats::EDrained, aTrace, aContext);
+    }
+
+private:
+    void Mark(TPlaybackStats::TStage aStage, TPlaybackStageTrace aTrace, TAny* aContext)
+    {
+        iStats.iStage = aStage;
+        if (aTrace)
+            aTrace(aContext, aStage);
+    }
+
+    // The cursors advance independently so a future video deadline never
+    // blocks refill of audio from the interleaved file.
+    void FeedAudioL()
+    {
+        const TUint capacity = CPcmAudio::SamplesPerBuffer * iBlockAlign;
+        TUint length = 0;
+        while (length < capacity && !iAudioEnd)
+        {
+            if (!iAudioLeft)
+            {
+                AviPacket packet;
+                const AviResult result = iAudioReader.Next(packet);
+                if (result == AviEnd)
+                {
+                    iAudioEnd = ETrue;
+                    break;
+                }
+                CheckAviL(result);
+                if (packet.kind != AviAudio || !packet.size)
+                    continue;
+                iAudioOffset = packet.offset;
+                iAudioLeft = packet.size;
+            }
+
+            const TUint room = capacity - length;
+            const TUint take = iAudioLeft < room ? iAudioLeft : room;
+            User::LeaveIfError(iAudioSource.ReadExact(iAudioOffset, iPcm + length, take));
+            length += take;
+            iAudioOffset += take;
+            iAudioLeft -= take;
+        }
+        if (!length)
+            return;
+        const TUint samples = length / iBlockAlign;
+        if (samples > KMaxSamples - iQueued)
+            User::Leave(KErrOverflow);
+        User::LeaveIfError(iAudio->Submit(iFormat, TPtrC8(iPcm, length)));
+        iAudioPending = ETrue;
+        iQueued += samples;
+    }
+
+    void BufferComplete(TInt aStatus, TInt aSamples)
+    {
+        iAudioPending = EFalse;
+        if (aStatus != KErrNone)
+        {
+            Finish(aStatus);
+            return;
+        }
+        iStats.iAudioAccepted += aSamples;
+        TRAPD(error, FeedAudioL());
+        if (error != KErrNone)
+            Finish(error);
+    }
+
+    void ReadVideoL()
+    {
+        AviPacket packet;
+        do
+        {
+            const AviResult result = iVideoReader.Next(packet);
+            if (result == AviEnd)
+            {
+                iVideoEnd = ETrue;
+                return;
+            }
+            CheckAviL(result);
+        } while (packet.kind != AviVideo);
+
+        if (packet.size > KMaxPacket)
+            User::Leave(KErrTooBig);
+        User::LeaveIfError(iVideoSource.ReadExact(packet.offset, iPacket, packet.size));
+        const TUint before = User::TickCount();
+        const CinepakResult result = iDecoder.Decode(iPacket, packet.size);
+        iStats.iDecodeTicks += User::TickCount() - before;
+        if (result != CinepakOk)
+            User::Leave(result == CinepakUnsupported ? KErrNotSupported : KErrCorrupt);
+        ++iStats.iFramesDecoded;
+    }
+
+    void UploadL()
+    {
+        const TUint before = User::TickCount();
+        User::LeaveIfError(iDisplay->UploadRgb24(iRgb, iRgbBytes, iStride));
+        iStats.iUploadTicks += User::TickCount() - before;
+        iStaged = ETrue;
+    }
+
+    TUint ClockL()
+    {
+        const TUint now = User::TickCount();
+        if (iAudioDrained)
+        {
+            // 8,000 / 1,000,000 = 1 / 125 samples per microsecond.
+            // Decompose the product to keep the arithmetic within 32 bits.
+            const TUint elapsed = now - iDrainTick;
+            const TUint perTickCeil = (iStats.iTickUs + 124) / 125;
+            if (elapsed > (KMaxSamples - iStats.iAudioPlayed) / perTickCeil)
+                User::Leave(KErrOverflow);
+            const TUint remainder = iStats.iTickUs % 125;
+            const TUint tail = elapsed * (iStats.iTickUs / 125) +
+                (elapsed / 125) * remainder + ((elapsed % 125) * remainder) / 125;
+            return iStats.iAudioPlayed + tail;
+        }
+
+        const TInt samples = iAudio->SamplesPlayed();
+        User::LeaveIfError(samples);
+        const TUint played = samples;
+        if (played < iStats.iAudioPlayed || played > iQueued)
+            User::Leave(KErrCorrupt);
+        if (played != iStats.iAudioPlayed)
+        {
+            iStats.iAudioPlayed = played;
+            iLastAdvance = now;
+        }
+        if (iAudioEnd && !iAudioPending && played == iStats.iAudioAccepted)
+        {
+            iAudioDrained = ETrue;
+            iDrainTick = now;
+        }
+        else if (now - iLastAdvance > 3000000U / iStats.iTickUs)
+            User::Leave(KErrTimedOut);
+        return played;
+    }
+
+    void AdvanceDeadlineL()
+    {
+        iStaged = EFalse;
+        if (!iVideoClock.Advance())
+            User::Leave(KErrOverflow);
+    }
+
+    void PumpL()
+    {
+        TUint samples = ClockL();
+        if (!iAudioEnd && iStats.iAudioAccepted && samples == iStats.iAudioAccepted)
+            ++iStats.iAudioEmptyObservations;
+
+        if (!iVideoEnd && !iStaged)
+        {
+            ReadVideoL();
+            if (!iVideoEnd)
+            {
+                samples = ClockL();
+                if (iVideoClock.At(samples) == PlaybackClock::Drop)
+                {
+                    ++iStats.iFramesDropped;
+                    AdvanceDeadlineL();
+                    return;
+                }
+                UploadL();
+                samples = ClockL();
+            }
+        }
+
+        if (iVideoEnd)
+        {
+            if (iAudioDrained && samples >= iVideoClock.Deadline())
+                Finish(KErrNone);
+            return;
+        }
+
+        const PlaybackClock::Decision decision = iVideoClock.At(samples);
+        if (decision == PlaybackClock::Wait)
+            return;
+        if (decision == PlaybackClock::Drop)
+            ++iStats.iFramesDropped;
+        else
+        {
+            const TUint before = User::TickCount();
+            User::LeaveIfError(iDisplay->Present());
+            iStats.iPresentTicks += User::TickCount() - before;
+            ++iStats.iFramesPresented;
+            const TUint lateness = ClockL() - iVideoClock.Deadline();
+            if (lateness > iStats.iMaxLateSamples)
+                iStats.iMaxLateSamples = lateness;
+        }
+        AdvanceDeadlineL();
+    }
+
+    static TInt Tick(TAny* aContext)
+    {
+        CPlayback& self = *static_cast<CPlayback*>(aContext);
+        TRAPD(error, self.PumpL());
+        if (error != KErrNone)
+            self.Finish(error);
+        return error == KErrNone;
+    }
+
+    void Finish(TInt aError)
+    {
+        iError = aError;
+        CActiveScheduler::Stop();
+    }
+
+    RFile& iFile;
+    TPlaybackStats& iStats;
+    AviFileSource iVideoSource, iAudioSource;
+    AviReader iVideoReader, iAudioReader;
+    CinepakDecoder iDecoder;
+    PlaybackClock iVideoClock;
+    CIndexedDisplay* iDisplay;
+    CPcmAudio* iAudio;
+    CPeriodic* iTimer;
+    TUint8* iRgb;
+    TUint8* iPacket;
+    TUint8 iPcm[2 * CPcmAudio::SamplesPerBuffer];
+    TUint iStride, iRgbBytes;
+    AviOffset iAudioOffset, iAudioLeft;
+    TUint iBlockAlign, iQueued;
+    TUint iStartTick, iLastAdvance, iDrainTick;
+    TInt iError;
+    PcmFormat iFormat;
+    TBool iAudioEnd, iAudioPending, iAudioDrained, iVideoEnd, iStaged;
+};
+}
+
+void PlayAviL(RFile& aFile, TPlaybackStats& aStats, TPlaybackStageTrace aTrace, TAny* aContext)
+{
+    CPlayback* playback = new(ELeave) CPlayback(aFile, aStats);
+    CleanupStack::PushL(playback);
+    playback->PlayL(aTrace, aContext);
+    CleanupStack::PopAndDestroy();
+}
+}

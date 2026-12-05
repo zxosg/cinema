@@ -233,3 +233,30 @@ The driver reported a 3,200-byte buffer. The interval from final acceptance to o
 `CinemaDisplay_e2.txt` contains a successful version 3 display run. Its 180 frames took 323 upload, 209 present and 6 readback ticks, or **46.70 ms per frame** across the timed intervals. The C-labelled baseline was 46.61 ms. Both recorded 77 sampled pixel changes. The executable's launch location and display timing are distinct from file-read throughput.
 
 The version 4 `CinemaPhase0.txt` on the same volume also recorded successful 8 MiB sequential reads from D: and E:. D: took 463 and 402 ticks (1.11 and 1.27 MiB/s). E: took 393 and 385 ticks (1.30 and 1.33 MiB/s). These are independent sequential-read measurements.
+
+## Phase 5 integrated player
+
+```sh
+python3 benchmark/build-over-ssh.py --play
+PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests -v
+python3 tests/make_playback_fixtures.py /tmp/cinema-playback-fixtures
+```
+
+The Synology build compiled the portable core and EPOC adapters with GCC `3.0-psion-98r2`, linked against the installed R5 MARM release SDK and verified the resulting E32 image. [Player build log](../artifacts/play-build.log)
+
+[CinemaPlay.exe](../artifacts/CinemaPlay.exe) is 21,864 bytes. SHA-256:
+
+```text
+a83d251d88d146433b23ac983bbb41eeec38b02a7f0d73bc51dbcc94d6d3dbcd
+```
+
+All eight host tests passed, including frame deadlines for 12, 15 and 30000/1001 fps, late-frame decisions and arithmetic limits. The generated 12-second clips contain 144 and 180 video frames, respectively, and 96,000 PCM samples each. Every RGB24 frame matched FFmpeg when passed through Cinema's parser and decoder on the host.
+
+### Manual playback check
+
+1. Start with `Cinema-12fps.avi`. Copy the clip as `Cinema.avi` to the root of C:, D: or E: on the netBook. The launcher tries those drives in that order. Ensure the intended copy is the first one found. Preserve any previous `C:\CinemaPlay.txt`.
+2. Run `CinemaPlay.exe` from the System screen with other sound applications closed. Watch for moving video and a white flash in the upper-left corner paired with a beep every two seconds. Note any visible lead or lag, audio breaks, unexpected pauses or display corruption.
+3. Save `C:\CinemaPlay.txt` before repeating with `Cinema-15fps.avi`. Search for `play_status=0`, `complete=1`, the expected decoded frame count and `audio_played=96000`. Report `frames_presented` and `frames_dropped` separately. Presentation means Window Server accepted the blit. `max_present_late_samples` converts to milliseconds at eight samples per millisecond and measures lateness through the flush, without measuring LCD or speaker latency. `audio_empty_observations` counts polls where the played count caught up with accepted samples before end-of-stream. It does not by itself establish an audible underrun.
+4. Save partial logs on error. The flushed `stage_entered` codes identify file parsing (0), allocation (1), display (2), audio (3), first-frame preparation (4), playback (5) and drain completion (6).
+
+**Integrated hardware playback is pending.** The cross-build and host tests do not establish device frame rate or real A/V sync. The two clips are bring-up checks. Sustained performance across representative material remains Phase 6 work.

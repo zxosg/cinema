@@ -17,6 +17,7 @@ def main():
     target = parser.add_mutually_exclusive_group()
     target.add_argument("--display", action="store_true", help="build the Phase 3 display probe")
     target.add_argument("--audio", action="store_true", help="build the Phase 4 audio probe")
+    target.add_argument("--play", action="store_true", help="build the Phase 5 AVI player")
     options = parser.parse_args()
     directory = Path(__file__).resolve().parent
     artifacts = directory.parent / "artifacts"
@@ -33,6 +34,18 @@ def main():
         paths = (directory / "audio.cpp", platform / "pcm_audio.cpp",
                  platform / "pcm_audio.h", core / "pcm_alaw.cpp", core / "pcm_alaw.h")
         argument = "--audio-tar"
+    elif options.play:
+        image_name, log_name = "CinemaPlay.exe", "play-build.log"
+        paths = (directory / "player.cpp",) + tuple(
+            component / (stem + suffix)
+            for component, stems in (
+                (core, ("avi", "cinepak", "pcm_alaw", "playback_clock")),
+                (platform, ("avi_playback", "avi_file", "indexed_display", "pcm_audio")),
+            )
+            for stem in stems
+            for suffix in (".cpp", ".h")
+        )
+        argument = "--play-tar"
     else:
         image_name, log_name = "CinemaPhase0.exe", "build.log"
         paths = ()

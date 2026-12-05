@@ -35,3 +35,7 @@ Keep RGB24 as the decoder boundary and perform palette mapping in the R5 display
 ## Phase 4 asynchronous audio
 
 Use the measured `RDevSound` 8 kHz mono channel through a `CActive` request. Retain the AVI PCM format and convert to G.711 A-law only at the output boundary. Earlier measurements established the stock A-law path on this netBook. A native PCM device path remains unverified. Keep acceptance and playback counters distinct for the later synchronization work. The probe checks the counter during drain and starts another stream after cancellation and reset.
+
+## Phase 5 playback clock
+
+Use the played-sample counter validated by the Phase 4 probe as the master clock, keeping completed writes as a separate count. Use independent sequential packet cursors to avoid holding up PCM refill behind a video deadline. Drop late presentation while maintaining Cinepak reference state. Support zero-based streams in the initial playback profile. Leave offset starts and interactive playback controls outside the standalone bring-up executable. Use the Phase 6 device measurements to evaluate missed deadlines, audible gaps and whether decode-to-indexed optimization is needed.

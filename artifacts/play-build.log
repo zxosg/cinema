@@ -1,0 +1,27 @@
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
++ arm-epoc-pe-g++ -c -nostdinc -I /psion/epoc_cpp_sdk/epoc32/include -march=armv4t -mapcs-32 -mshort-load-bytes -msoft-float -O2 -fcheck-new -fvtable-thunks -D__SYMBIAN32__ -D__PSISOFT32__ -D__GCC32__ -D__EPOC32__ -D__MARM__ -D__EXE__ -DNDEBUG player.cpp -o player.o
++ arm-epoc-pe-g++ -c -nostdinc -I /psion/epoc_cpp_sdk/epoc32/include -march=armv4t -mapcs-32 -mshort-load-bytes -msoft-float -O2 -fcheck-new -fvtable-thunks -D__SYMBIAN32__ -D__PSISOFT32__ -D__GCC32__ -D__EPOC32__ -D__MARM__ -D__EXE__ -DNDEBUG avi_playback.cpp -o avi_playback.o
++ arm-epoc-pe-g++ -c -nostdinc -I /psion/epoc_cpp_sdk/epoc32/include -march=armv4t -mapcs-32 -mshort-load-bytes -msoft-float -O2 -fcheck-new -fvtable-thunks -D__SYMBIAN32__ -D__PSISOFT32__ -D__GCC32__ -D__EPOC32__ -D__MARM__ -D__EXE__ -DNDEBUG avi_file.cpp -o avi_file.o
++ arm-epoc-pe-g++ -c -nostdinc -I /psion/epoc_cpp_sdk/epoc32/include -march=armv4t -mapcs-32 -mshort-load-bytes -msoft-float -O2 -fcheck-new -fvtable-thunks -D__SYMBIAN32__ -D__PSISOFT32__ -D__GCC32__ -D__EPOC32__ -D__MARM__ -D__EXE__ -DNDEBUG avi.cpp -o avi.o
++ arm-epoc-pe-g++ -c -nostdinc -I /psion/epoc_cpp_sdk/epoc32/include -march=armv4t -mapcs-32 -mshort-load-bytes -msoft-float -O2 -fcheck-new -fvtable-thunks -D__SYMBIAN32__ -D__PSISOFT32__ -D__GCC32__ -D__EPOC32__ -D__MARM__ -D__EXE__ -DNDEBUG cinepak.cpp -o cinepak.o
++ arm-epoc-pe-g++ -c -nostdinc -I /psion/epoc_cpp_sdk/epoc32/include -march=armv4t -mapcs-32 -mshort-load-bytes -msoft-float -O2 -fcheck-new -fvtable-thunks -D__SYMBIAN32__ -D__PSISOFT32__ -D__GCC32__ -D__EPOC32__ -D__MARM__ -D__EXE__ -DNDEBUG indexed_display.cpp -o indexed_display.o
++ arm-epoc-pe-g++ -c -nostdinc -I /psion/epoc_cpp_sdk/epoc32/include -march=armv4t -mapcs-32 -mshort-load-bytes -msoft-float -O2 -fcheck-new -fvtable-thunks -D__SYMBIAN32__ -D__PSISOFT32__ -D__GCC32__ -D__EPOC32__ -D__MARM__ -D__EXE__ -DNDEBUG pcm_audio.cpp -o pcm_audio.o
++ arm-epoc-pe-g++ -c -nostdinc -I /psion/epoc_cpp_sdk/epoc32/include -march=armv4t -mapcs-32 -mshort-load-bytes -msoft-float -O2 -fcheck-new -fvtable-thunks -D__SYMBIAN32__ -D__PSISOFT32__ -D__GCC32__ -D__EPOC32__ -D__MARM__ -D__EXE__ -DNDEBUG pcm_alaw.cpp -o pcm_alaw.o
++ arm-epoc-pe-g++ -c -nostdinc -I /psion/epoc_cpp_sdk/epoc32/include -march=armv4t -mapcs-32 -mshort-load-bytes -msoft-float -O2 -fcheck-new -fvtable-thunks -D__SYMBIAN32__ -D__PSISOFT32__ -D__GCC32__ -D__EPOC32__ -D__MARM__ -D__EXE__ -DNDEBUG playback_clock.cpp -o playback_clock.o
++ set -- /psion/epoc_cpp_sdk/epoc32/release/marm/rel/eexe.o ./avi.o ./avi_file.o ./avi_playback.o ./cinepak.o ./indexed_display.o ./pcm_alaw.o ./pcm_audio.o ./playback_clock.o ./player.o /psion/epoc_cpp_sdk/epoc32/release/marm/rel/ws32.lib /psion/epoc_cpp_sdk/epoc32/release/marm/rel/fbscli.lib /psion/epoc_cpp_sdk/epoc32/release/marm/rel/gdi.lib /psion/epoc_cpp_sdk/epoc32/release/marm/rel/efsrv.lib /psion/epoc_cpp_sdk/epoc32/release/marm/rel/euser.lib
++ arm-epoc-pe-ld -s -e _E32Startup --base-file phase0.bas -o phase0.pe /psion/epoc_cpp_sdk/epoc32/release/marm/rel/eexe.o ./avi.o ./avi_file.o ./avi_playback.o ./cinepak.o ./indexed_display.o ./pcm_alaw.o ./pcm_audio.o ./playback_clock.o ./player.o /psion/epoc_cpp_sdk/epoc32/release/marm/rel/ws32.lib /psion/epoc_cpp_sdk/epoc32/release/marm/rel/fbscli.lib /psion/epoc_cpp_sdk/epoc32/release/marm/rel/gdi.lib /psion/epoc_cpp_sdk/epoc32/release/marm/rel/efsrv.lib /psion/epoc_cpp_sdk/epoc32/release/marm/rel/euser.lib
++ arm-epoc-pe-dlltool --as=arm-epoc-pe-as --output-exp phase0.exp --base-file phase0.bas /psion/epoc_cpp_sdk/epoc32/release/marm/rel/eexe.o ./avi.o ./avi_file.o ./avi_playback.o ./cinepak.o ./indexed_display.o ./pcm_alaw.o ./pcm_audio.o ./playback_clock.o ./player.o /psion/epoc_cpp_sdk/epoc32/release/marm/rel/ws32.lib /psion/epoc_cpp_sdk/epoc32/release/marm/rel/fbscli.lib /psion/epoc_cpp_sdk/epoc32/release/marm/rel/gdi.lib /psion/epoc_cpp_sdk/epoc32/release/marm/rel/efsrv.lib /psion/epoc_cpp_sdk/epoc32/release/marm/rel/euser.lib
++ arm-epoc-pe-ld -s -e _E32Startup -o phase0.pe phase0.exp /psion/epoc_cpp_sdk/epoc32/release/marm/rel/eexe.o ./avi.o ./avi_file.o ./avi_playback.o ./cinepak.o ./indexed_display.o ./pcm_alaw.o ./pcm_audio.o ./playback_clock.o ./player.o /psion/epoc_cpp_sdk/epoc32/release/marm/rel/ws32.lib /psion/epoc_cpp_sdk/epoc32/release/marm/rel/fbscli.lib /psion/epoc_cpp_sdk/epoc32/release/marm/rel/gdi.lib /psion/epoc_cpp_sdk/epoc32/release/marm/rel/efsrv.lib /psion/epoc_cpp_sdk/epoc32/release/marm/rel/euser.lib
++ petran phase0.pe CinemaPlay.exe -nocall -uid1 0x1000007a -uid2 0 -uid3 0
+
+PETRAN - PE file preprocessor V01.00 (Build 175)
+Copyright (c) 1996-2001 Symbian Ltd.
+
++ python3 -c import struct, sys; from pathlib import Path
+image = Path(sys.argv[1]).read_bytes()
+assert len(image) >= 124 and image[16:20] == b"EPOC"
+assert struct.unpack_from("<3I", image) == (0x1000007a, 0, 0) CinemaPlay.exe
++ cat CinemaPlay.exe
++ rm -rf /tmp/tmp.JVcSKIyXEw
