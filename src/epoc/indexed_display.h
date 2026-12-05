@@ -11,6 +11,8 @@ struct TViewOptions
     volatile TInt iZoom;
     volatile TInt iVolume;
 };
+class CWritableIndexedBitmap;
+
 class CIndexedDisplay : public CActive
 {
 public:
@@ -24,6 +26,7 @@ public:
     enum { PaletteEntries = 4096 };
     const TUint8* PaletteIndex() const { return iPaletteIndex; }
     TInt UploadIndexed(const TUint8* aData, TUint aBytes, TUint aStride);
+    TUint DirectDoubleUploads() const { return iDirectDoubleUploads; }
     TInt UploadRgb24(const TUint8* aData, TUint aBytes, TUint aStride);
     // Present the last successful upload. This submits Window Server work;
     // it does not pace frames to the LCD refresh.
@@ -39,6 +42,7 @@ private:
     void RunL();
     void DoCancel();
     TInt ApplyZoom();
+    TBool UploadDoubleDirect(const TUint8* aData, TUint aStride);
     void ClampOrigin();
 
     RWsSession iWs;
@@ -46,12 +50,13 @@ private:
     RBackedUpWindow* iWindow;
     CWsScreenDevice* iScreen;
     CWindowGc* iGc;
-    CWsBitmap* iBitmap;
+    CWritableIndexedBitmap* iBitmap;
     TUint8* iRow;
     TUint16* iColumns;
     TUint16* iRows;
     TUint16 iPairs[256];
     TInt iRowBytes;
+    TUint iDirectDoubleUploads;
     TSize iSize;
     TPoint iOrigin;
     TSize iScreenSize, iDrawSize;

@@ -141,6 +141,7 @@ static void MeasureZoomFramesL(RFile& aLog)
         User::LeaveIfError(display->Present());
         display->SampleOrigin();
 
+        const TUint directBefore = display->DirectDoubleUploads();
         TUint upload = 0;
         TUint present = 0;
         TUint readback = 0;
@@ -167,6 +168,7 @@ static void MeasureZoomFramesL(RFile& aLog)
         }
         RecordL(aLog, _L8("zoom_frames"), frames);
         RecordL(aLog, _L8("zoom_upload_ticks"), upload);
+        RecordL(aLog, _L8("zoom_direct_uploads"), display->DirectDoubleUploads() - directBefore);
         RecordL(aLog, _L8("zoom_present_ticks"), present);
         RecordL(aLog, _L8("zoom_readback_ticks"), readback);
         RecordL(aLog, _L8("zoom_pixel_changes"), changes);

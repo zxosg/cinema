@@ -73,3 +73,7 @@ The separately installable R5 recognizer uses the application architecture's fil
 Windowed half-size samples every other index in both axes. Exact doubling expands each palette byte into a precomputed two-pixel pair and reuses the expanded row for consecutive output rows. Aspect-fit full screen uses precomputed source-coordinate maps when exact doubling does not apply. Each mode stages into a native indexed bitmap sized to its display region. The Window Server receives an unscaled BitBlt in every mode.
 
 The scratch scanline and coordinate maps are allocated before decoding. A mode change may allocate a replacement bitmap, and normal uploads reuse it. The largest staging bitmap uses 300 KiB at 640×480 before metadata and the separate window backup. Colour scaling is nearest-neighbour and preserves the existing palette.
+
+### Direct writes into the doubled staging bitmap
+
+For exact 2:1, the bitmap subclass locks the R5 FBS heap, takes the address of its own indexed staging bitmap, and expands each row directly into the bitmap. It copies that row to the adjacent row, then unlocks before Window Server presentation. The address never escapes the lock. The old scanline path remains available if direct access returns no usable address. Half-size, native-size, and non-integral aspect-fit modes keep their existing upload paths.

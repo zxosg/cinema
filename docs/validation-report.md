@@ -367,3 +367,14 @@ PLPTools transferred and read back `E:\Cinema-0.2.4.sis`. The two isolated displ
 | Full screen | 568.68 ms/frame | 88.54 ms/frame | 6.42× |
 
 At 640×480 the measured isolated display path is about 11.3 iterations/s and still exceeds the 83.3 ms budget for 12 fps. The user confirmed that the 0.2.4 device test passed. Integrated frame rates at the new zooms were not reported. The host reports are in `artifacts/netbook/indexed-zoom-9zpkv37c/`.
+
+## Cinema 0.2.5 direct FBS bitmap writes
+
+All ten host tests passed and the installer and matching display probe cross-built on Synology. PLPTools uploaded and read back `C:\Cinema-0.2.5.sis`. The updated probe completed on the netBook with 48 direct uploads and 47 sampled pixel changes in each doubling mode. The comparison uses the 0.2.4 scanline probe and the same 48-frame workload.
+
+| Zoom | 0.2.4 scanlines | 0.2.5 locked bitmap writes |
+|---|---:|---:|
+| 2:1 | 88.54 ms/frame | 87.89 ms/frame |
+| Full screen | 88.54 ms/frame | 86.59 ms/frame |
+
+Totals include upload, blit/flush and pixel readback. Upload alone took 23.11 ms at 2:1 and 21.81 ms at full screen, compared to 21.48 ms and 20.51 ms with scanlines. The slight total improvement does not establish a faster upload path. Blit/flush still accounts for roughly 64 ms per frame. The isolated path remains above the 83.3 ms budget for 12 fps before decoding or audio. Integrated playback is pending. [Direct probe log](../artifacts/netbook/direct-zoom-xhd1ihco/CinemaScaleDirect.txt)

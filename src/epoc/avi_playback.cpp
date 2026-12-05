@@ -49,6 +49,8 @@ public:
     {
         delete iTimer;
         delete iAudio;
+        if (iDisplay)
+            iStats.iDirectDoubleUploads = iDisplay->DirectDoubleUploads();
         delete iDisplay;
         User::Free(iPacket);
         User::Free(iFrame);

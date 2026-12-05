@@ -3,9 +3,44 @@
 
 namespace cinema
 {
+class CWritableIndexedBitmap : public CWsBitmap
+{
+public:
+    explicit CWritableIndexedBitmap(RWsSession& aWs) : CWsBitmap(aWs) {}
+
+    TBool WriteDoubled(const TUint8* aData, TUint aStride, const TSize& aSize,
+                       TInt aRowBytes, const TUint16* aPairs)
+    {
+        const TInt width = aSize.iWidth * 2;
+        if (aRowBytes < width || (aRowBytes & 1))
+            return EFalse;
+
+        // R5 exposes these locks to bitmap subclasses. Keep the address
+        // inside the lock and perform no server calls while holding it.
+        LockHeap(ETrue);
+        TUint8* base = reinterpret_cast<TUint8*>(DataAddress());
+        if (!base)
+        {
+            UnlockHeap(ETrue);
+            return EFalse;
+        }
+        for (TInt y = 0; y < aSize.iHeight; ++y)
+        {
+            TUint8* row = base + 2 * y * aRowBytes;
+            DoubleIndexedRow(aData + static_cast<TUint>(y) * aStride,
+                             reinterpret_cast<TUint16*>(row), aSize.iWidth, aPairs);
+            if (aRowBytes > width)
+                Mem::FillZ(row + width, aRowBytes - width);
+            Mem::Copy(row + aRowBytes, row, aRowBytes);
+        }
+        UnlockHeap(ETrue);
+        return ETrue;
+    }
+};
+
 CIndexedDisplay::CIndexedDisplay(const TSize& aSize)
     : CActive(EPriorityLow), iGroup(0), iWindow(0), iScreen(0), iGc(0), iBitmap(0), iRow(0),
-      iColumns(0), iRows(0), iRowBytes(0),
+      iColumns(0), iRows(0), iRowBytes(0), iDirectDoubleUploads(0),
       iSize(aSize), iOrigin(0, 0), iZoom(0),
       iAppliedZoom(ENative), iPreviousZoom(ENative), iDragging(EFalse), iConnected(EFalse), iGroupOpen(EFalse), iWindowOpen(EFalse),
       iHasFrame(EFalse)
@@ -84,7 +119,7 @@ void CIndexedDisplay::ConstructL(TSetupTrace aTrace, TAny* aContext, volatile TI
 
     if (aTrace)
         aTrace(aContext, _L8("bitmap_create"));
-    iBitmap = new(ELeave) CWsBitmap(iWs);
+    iBitmap = new(ELeave) CWritableIndexedBitmap(iWs);
     User::LeaveIfError(iBitmap->Create(iSize, EColor256));
     iRowBytes = CFbsBitmap::ScanLineLength(iSize.iWidth, EColor256);
     const TInt capacity = CFbsBitmap::ScanLineLength(
@@ -146,6 +181,14 @@ TBool CIndexedDisplay::ValidSpan(const TUint8* aData, TUint aBytes, TUint aStrid
         lastRow <= (aBytes - aRowBytes) / aStride;
 }
 
+TBool CIndexedDisplay::UploadDoubleDirect(const TUint8* aData, TUint aStride)
+{
+    if (!iBitmap->WriteDoubled(aData, aStride, iSize, iRowBytes, iPairs))
+        return EFalse;
+    ++iDirectDoubleUploads;
+    return ETrue;
+}
+
 TInt CIndexedDisplay::UploadIndexed(const TUint8* aData, TUint aBytes, TUint aStride)
 {
     const TUint width = iSize.iWidth;
@@ -167,12 +210,15 @@ TInt CIndexedDisplay::UploadIndexed(const TUint8* aData, TUint aBytes, TUint aSt
     else if (iDrawSize.iWidth == iSize.iWidth * 2 &&
              iDrawSize.iHeight == iSize.iHeight * 2)
     {
-        for (TInt y = 0; y < iSize.iHeight; ++y)
+        if (!UploadDoubleDirect(aData, aStride))
         {
-            DoubleIndexedRow(aData + static_cast<TUint>(y) * aStride,
-                             reinterpret_cast<TUint16*>(iRow), width, iPairs);
-            iBitmap->SetScanLine(row, 2 * y);
-            iBitmap->SetScanLine(row, 2 * y + 1);
+            for (TInt y = 0; y < iSize.iHeight; ++y)
+            {
+                DoubleIndexedRow(aData + static_cast<TUint>(y) * aStride,
+                                 reinterpret_cast<TUint16*>(iRow), width, iPairs);
+                iBitmap->SetScanLine(row, 2 * y);
+                iBitmap->SetScanLine(row, 2 * y + 1);
+            }
         }
     }
     else if (iAppliedZoom == EHalf)
@@ -269,10 +315,10 @@ TInt CIndexedDisplay::ApplyZoom()
         size.iWidth > iScreenSize.iWidth || size.iHeight > iScreenSize.iHeight)
         return KErrNotSupported;
 
-    CWsBitmap* resized = 0;
+    CWritableIndexedBitmap* resized = 0;
     if (size != iDrawSize)
     {
-        resized = new CWsBitmap(iWs);
+        resized = new CWritableIndexedBitmap(iWs);
         if (!resized)
             return KErrNoMemory;
         const TInt result = resized->Create(size, EColor256);
