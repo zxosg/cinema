@@ -68,6 +68,10 @@ link_image _E32Startup "$lib/eexe.o" worker.o avi.o cinepak.o pcm_alaw.o playbac
     avi_file.o avi_playback.o indexed_display.o pcm_audio.o "$lib/ws32.lib" \
     "$lib/fbscli.lib" "$lib/gdi.lib" "$lib/efsrv.lib" "$lib/euser.lib"
 petran image.pe CinemaPlayer.exe -nocall -uid1 0x1000007a -uid2 0 -uid3 0
+wine "$sdk/epoc32/tools/bmconv.exe" aif.mbm \
+    /c8icon9.bmp /1mask9.bmp /c8icon12.bmp /1mask12.bmp /c8icon24.bmp /1mask24.bmp \
+    /c8icon32.bmp /1mask32.bmp /c8icon48.bmp /1mask48.bmp
+python3 make-aif.py
 wine "$sdk/epoc32/tools/makesis.exe" cinema.pkg Cinema.sis
 wineserver -w
-tar -cf - Cinema.app Cinema.rsc CinemaPlayer.exe Cinema.sis Cinema.rdl >&3
+tar -cf - Cinema.app Cinema.aif Cinema.rsc CinemaPlayer.exe Cinema.sis Cinema.rdl >&3

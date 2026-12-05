@@ -124,3 +124,12 @@ five-second seeks. **Playlist** contains queue actions. **Zoom** contains
 sizing and black borders, **Audio** contains volume and mute, and **About**
 contains build and credit information. Press **F** from the player or
 playlist to select fast full screen directly.
+
+## Cinema app icon
+
+Cinema 0.3.10 installs `Cinema.aif` beside `Cinema.app`. It includes
+the supplied clapperboard at 9, 12, 24, 32, and 48 pixels, each paired
+with a positive one-bit mask. White mask pixels preserve the icon,
+including its white artwork. Black mask pixels make the background
+transparent. Regenerate the packed bitmap inputs from the source PNG
+with `python3 tools/make-icons.py`, then build with `python3 app/build.py`.

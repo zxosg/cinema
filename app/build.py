@@ -14,11 +14,16 @@ def main():
     core = directory.parent / "src"
     output = directory.parent / "artifacts" / "app"
     output.mkdir(parents=True, exist_ok=True)
-    names = ("Cinema.app", "Cinema.rsc", "CinemaPlayer.exe", "Cinema.sis", "Cinema.rdl")
+    names = ("Cinema.app", "Cinema.aif", "Cinema.rsc", "CinemaPlayer.exe", "Cinema.sis", "Cinema.rdl")
     archive = io.BytesIO()
     license_text = directory.parent / "LICENSE"
     with tarfile.open(fileobj=archive, mode="w") as sources:
         sources.add(license_text, arcname="LICENSE.txt")
+        sources.add(directory.parent / "tools" / "make-aif.py", arcname="make-aif.py")
+        for size in (9, 12, 24, 32, 48):
+            for stem in ("icon", "mask"):
+                name = f"{stem}{size}.bmp"
+                sources.add(directory.parent / "assets" / "icons" / name, arcname=name)
         for folder, stems, suffixes in (
             (directory, ("cinema",), (".cpp", ".def", ".hrh", ".rss", ".pkg")),
             (directory, ("worker",), (".cpp",)),
@@ -60,10 +65,12 @@ def main():
         data = files[name]
         if len(data) < 124 or data[16:20] != b"EPOC" or struct.unpack_from("<3I", data) != uids:
             raise SystemExit(f"Unexpected E32 header for {name}")
+    if struct.unpack_from("<3I", files["Cinema.aif"]) != (0x10000037, 0x1000006A, 0x0F9C2B74):
+        raise SystemExit("Unexpected application information file UIDs")
     if b"Open AVI..." not in files["Cinema.rsc"]:
         raise SystemExit("RSC does not contain the expected File menu")
     for name, uid, payloads in (
-        ("Cinema.sis", 0x0F9C2B74, ("Cinema.app", "Cinema.rsc", "CinemaPlayer.exe", "Cinema.rdl")),
+        ("Cinema.sis", 0x0F9C2B74, ("Cinema.app", "Cinema.aif", "Cinema.rsc", "CinemaPlayer.exe", "Cinema.rdl")),
     ):
         package = files[name]
         if len(package) < 32 or struct.unpack_from("<I", package)[0] != uid:

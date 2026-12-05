@@ -773,3 +773,21 @@ that UID and did not verify cleanup, rejection of the negative fixture,
 or normal System dispatch. Those checks remain open. The positive
 and negative fixtures are on C: for the System test.
 [Candidate probe log](../artifacts/netbook/recog-039-_1v5j56c/transfer/Rec039.txt)
+
+## Cinema 0.3.10 application icon
+
+The ARM build generated `Cinema.aif` using the ER5 bitmap converter.
+The output contains the Cinema application UID and five pairs
+at 9, 12, 24, 32, and 48 pixels. Each pair is an eight-bit color icon
+and a one-bit positive mask. The source previews preserve the
+clapperboard and remove its background. The build verified the exact
+AIF, recognizer, and MIT license payloads in the SIS.
+
+After installation, check the icon in the System Apps bar and in a list
+view using smaller icons. Verify the surrounding desktop shows through
+the mask while the white film and clapper details stay opaque.
+
+Decoded all five masks from the packed AIF and compared them pixel for
+pixel with the source masks. All matched. All 11 host tests passed.
+PLPTools read back and verified `C:\Cinema-0.3.10.sis` byte for byte.
+The icon's appearance in the netBook System screen remains unverified.
