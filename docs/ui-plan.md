@@ -49,3 +49,32 @@ behavior on the LCD.
 3. Build the optional playlist, then exercise file opening, queue advance,
    keyboard focus, pause and Stop, switching apps and suspend/resume on the
    netBook. Re-run the sustained 12/15 fps fixtures with the UI changes.
+
+## PatiSonic-style UI refinements
+
+PatiSonic reads as a single compact window. Its border encloses the
+controls, the status sits in a light-blue box, and the red close button
+is easy to spot. Cinema’s title bar and meters already work in the same
+style, but the body blends into the desktop and the buttons look heavier.
+[Side-by-side netBook screenshot](../artifacts/netbook/cinema-0311-ui-az6th6v7/transfer/Screen%202002-01-08%2010-43-20.png)
+
+- **Frame and title bar** — Add a one-pixel dark border around the control
+  panel. Put playback state and zoom in a light-blue rectangle next to a
+  red close button. Keep the rest of the title bar draggable. Route the
+  close button through Cinema’s existing close command.
+- **Rows and typography** — Add thin light-gray separators. Align **File:**,
+  **Format:**, **Volume:** and **Progress:** in one bold label column, with
+  normal-weight values. Keep format details on a single row and truncate
+  long filenames within their field.
+- **Buttons** — Keep Open, Play/Pause, Stop and Zoom in one row. Use
+  PatiSonic’s shallower bevel, tighter spacing, and small Arial labels
+  while preserving the tap area.
+- **`F` toggle** — The first press should remember the current zoom and
+  enter **Fast full screen**. The second should restore that exact zoom,
+  including 2:1. Keep the remembered zoom distinct from the temporary
+  fallback used for menus and focus changes, so those handoffs don’t
+  overwrite it.
+
+The screenshot supports the layout comparison. Close-button hit testing,
+title-bar dragging, and the `F` round trip still need on-device
+verification after implementation.

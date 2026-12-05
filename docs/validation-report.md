@@ -791,3 +791,52 @@ Decoded all five masks from the packed AIF and compared them pixel for
 pixel with the source masks. All matched. All 11 host tests passed.
 PLPTools read back and verified `C:\Cinema-0.3.10.sis` byte for byte.
 The icon's appearance in the netBook System screen remains unverified.
+
+## Device feedback after 0.3.11
+
+The user confirmed the icon renders correctly, five-second seeking works,
+the canvas can be dragged, the playlist advances, and play/resume behaves
+as intended. The user also observed incorrect video colors after another
+application changed the display depth.
+
+Cinema currently checks EColor256 when it constructs the screen device
+and verifies raw LCD address and geometry when entering fast full screen.
+It does not explicitly refresh its screen-mode state on a mode change.
+The proposed device check exercises depth changes during ordinary and
+fast playback, then verifies palette rendering, UI redraw and A/V sync
+when returning to Cinema. System AVI launch remains a separate open check.
+
+### Physical display mode probe
+
+A read-only ER5 probe cross-built successfully. It reports the active
+display mode, palette attributes, and Window Server mode geometry in
+`C:\CinemaScreenMode.txt`. PLPTools found no connected device on either
+deployment attempt. The physical depth and mode-index relationship
+remain unmeasured, so no automatic display-mode change was added.
+
+The reconnected netBook reported EColor256 (mode value 6) at 640×480.
+Window Server listed two screen modes, one 640×480 and one 480×640.
+Both reported rotation value 0. No second colour depth is advertised by
+this enumeration. A second reading after the other app changes depth is
+needed to determine whether the active mode query sees that change.
+[Baseline probe log](../artifacts/netbook/screen-mode-baseline-6dmrfhy1/transfer/CinemaScreenMode.txt)
+
+## Cinema 0.3.12 UI, loop, settings and display fallback
+
+The player panel adds a thin outline, a boxed playback status,
+a red close control, lighter buttons, and labelled metadata rows.
+F enters fast full screen and restores the preceding zoom on the
+second press. Playback → Loop video repeats the current clip only
+after natural completion. Cinema saves the volume, panel position,
+zoom and loop preference on normal exit.
+
+The ER5 SDK exposes no verified physical-depth switch for 16 colours,
+256 colours and 16 greys. The read-only probe remains available.
+Cinema now enables screen-device notifications, invalidates the LCD
+verification on a screen change, and gates raw writes on the reported
+256-colour mode. Other modes use Window Server. Actual rendering at an
+alternate physical depth is pending a way to reproduce the change.
+
+On the netBook, check the panel and close control, F round trips from
+0.5:1, 1:1 and 2:1, Stop while looping, and settings after reopening.
+Also verify playlist advance with looping off.

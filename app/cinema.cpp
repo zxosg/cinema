@@ -106,13 +106,29 @@ private:
     TCallBack iComplete;
 };
 
+class CFlatCommandButton : public CEikCommandButton
+{
+private:
+    void Draw(const TRect&) const
+    {
+        CWindowGc& gc = SystemGc();
+        const TRect bounds = Rect();
+        gc.SetPenStyle(CGraphicsContext::ESolidPen);
+        gc.SetPenColor(TRgb(93, 104, 127));
+        gc.SetBrushStyle(CGraphicsContext::ESolidBrush);
+        gc.SetBrushColor(IsPressed() ? TRgb(162, 167, 193) : TRgb(213, 216, 233));
+        gc.DrawRect(bounds);
+        gc.SetBrushStyle(CGraphicsContext::ENullBrush);
+    }
+};
+
 class CCinemaView : public CCoeControl, public MCoeControlObserver
 {
 public:
     CCinemaView(CEikAppUi& aUi, cinema::TViewOptions& aOptions)
-        : iUi(aUi), iOptions(aOptions), iSmallFont(0), iTitleFont(0), iVolume(100),
+        : iUi(aUi), iOptions(aOptions), iSmallFont(0), iTitleFont(0), iLabelFont(0), iVolume(100),
           iZoom(cinema::EHalf), iState(0), iElapsed(0), iTotal(0), iDragRevision(0), iClipSize(320, 240),
-          iDragging(EFalse), iVolumeDrag(EFalse), iPlaylistVisible(EFalse)
+          iDragging(EFalse), iVolumeDrag(EFalse), iCloseTracking(EFalse), iCloseInside(EFalse), iPlaylistVisible(EFalse)
     {
         for (TInt i = 0; i < 4; ++i)
             iButtons[i] = 0;
@@ -123,6 +139,8 @@ public:
             delete iButtons[i];
         if (iTitleFont)
             iCoeEnv->ReleaseScreenFont(iTitleFont);
+        if (iLabelFont)
+            iCoeEnv->ReleaseScreenFont(iLabelFont);
         if (iSmallFont)
             iCoeEnv->ReleaseScreenFont(iSmallFont);
     }
@@ -134,6 +152,8 @@ public:
         iWorkArea = aRect;
         TFontSpec small(_L("Arial"), 6 * 20);
         iSmallFont = iCoeEnv->CreateScreenFontL(small);
+        small.iFontStyle.SetStrokeWeight(EStrokeWeightBold);
+        iLabelFont = iCoeEnv->CreateScreenFontL(small);
         TFontSpec title(_L("Arial"), 8 * 20);
         title.iFontStyle.SetStrokeWeight(EStrokeWeightBold);
         iTitleFont = iCoeEnv->CreateScreenFontL(title);
@@ -142,7 +162,7 @@ public:
         const TPtrC labels[] = { _L("Open"), _L("Play"), _L("Stop"), _L("Zoom") };
         for (TInt i = 0; i < 4; ++i)
         {
-            iButtons[i] = new(ELeave) CEikCommandButton;
+            iButtons[i] = new(ELeave) CFlatCommandButton;
             iButtons[i]->SetContainerWindowL(*this);
             iButtons[i]->SetObserver(this);
             iButtons[i]->SetNonFocusing();
@@ -151,6 +171,7 @@ public:
             iButtons[i]->Label()->SetFont(iSmallFont);
             const TInt column = 4 + 79 * i;
             iButtons[i]->SetRectL(GridRect(column, 73, column + 75, 91));
+            LayoutButtonLabel(i);
             iButtons[i]->ActivateL();
         }
         ActivateL();
@@ -205,6 +226,8 @@ public:
 
     void SetPlaylistVisible(TBool aVisible) { iPlaylistVisible = aVisible; }
 
+    void RestorePosition(const TPoint& aPosition) { MovePanel(aPosition); }
+
     TUint TotalSeconds() const { return iTotal; }
 
     TBool CanZoom(TInt aZoom) const
@@ -246,6 +269,7 @@ public:
             const TPtrC text = state == 0 ? _L("Play") : ((state == 1 || (state == 4 && !iOptions.iPauseRequested)) ? _L("Pause") : _L("Resume"));
             iButtons[1]->SetTextL(text);
             iButtons[1]->Label()->SetFont(iSmallFont);
+            LayoutButtonLabel(1);
             iButtons[1]->DrawDeferred();
         }
         const TInt requestedZoom = iOptions.iZoom;
@@ -302,6 +326,29 @@ private:
     void HandlePointerEventL(const TPointerEvent& aEvent)
     {
         const TRect meter = GridRect(61, 40, 260, 55);
+        const TBool inClose = CloseRect().Contains(aEvent.iPosition);
+        if (aEvent.iType == TPointerEvent::EButton1Down && inClose)
+        {
+            iCloseTracking = iCloseInside = ETrue;
+            SetPointerCapture();
+            DrawDeferred();
+            return;
+        }
+        if (iCloseTracking)
+        {
+            iCloseInside = inClose;
+            if (aEvent.iType == TPointerEvent::EButton1Up)
+            {
+                iCloseTracking = iCloseInside = EFalse;
+                SetPointerCapture(EFalse);
+                DrawDeferred();
+                if (inClose)
+                    iUi.HandleCommandL(EEikCmdExit);
+                return;
+            }
+            DrawDeferred();
+            return;
+        }
         if (aEvent.iType == TPointerEvent::EButton1Down)
         {
             iDragging = GridRect(0, 0, cinema::KControlPanelWidth, 16).Contains(aEvent.iPosition);
@@ -344,7 +391,7 @@ private:
             iUi.HandleCommandL((aKey.iModifiers & EModifierShift) ? ECinemaZoomOut : ECinemaZoomIn);
         }
         else if (aKey.iCode == 'f' || aKey.iCode == 'F')
-            iUi.HandleCommandL(ECinemaFastFull);
+            iUi.HandleCommandL(ECinemaToggleFastFull);
         else if (aKey.iCode == EKeyEnter || aKey.iCode == ' ')
             iUi.HandleCommandL(ECinemaPlay);
         else if (aKey.iCode == EKeyEscape)
@@ -373,12 +420,24 @@ private:
         return TRect(aLeft, GridY(aTop), aRight, GridY(aBottom));
     }
 
-    void DrawRow(CWindowGc& aGc, const TDesC& aText, TInt aTop) const
+    void LayoutButtonLabel(TInt aIndex)
     {
-        const TInt baseline = iSmallFont->AscentInPixels() +
-            Max(0, (GridY(aTop + 12) - GridY(aTop) - iSmallFont->HeightInPixels()) / 2);
-        aGc.DrawText(aText, GridRect(5, aTop, cinema::KControlPanelWidth - 4, aTop + 12),
+        TRect label(iButtons[aIndex]->Rect());
+        label.Shrink(2, 1);
+        iButtons[aIndex]->Label()->SetRectL(label);
+    }
+
+    TRect CloseRect() const { return GridRect(303, 2, 318, 14); }
+
+    void DrawRow(CWindowGc& aGc, const TDesC& aText, TInt aLeft, TInt aRight,
+                 TInt aTop, const CFont& aFont) const
+    {
+        const TInt baseline = aFont.AscentInPixels() +
+            Max(0, (GridY(aTop + 12) - GridY(aTop) - aFont.HeightInPixels()) / 2);
+        aGc.UseFont(&aFont);
+        aGc.DrawText(aText, GridRect(aLeft, aTop, aRight, aTop + 12),
                      baseline, CGraphicsContext::ELeft, 0);
+        aGc.DiscardFont();
     }
 
     void DrawMeter(CWindowGc& aGc, const TRect& aRect, TInt aWidth) const
@@ -402,7 +461,11 @@ private:
         gc.SetPenStyle(CGraphicsContext::ENullPen);
         gc.SetBrushStyle(CGraphicsContext::ESolidBrush);
         gc.SetBrushColor(TRgb(21, 53, 75));
-        gc.DrawRect(GridRect(0, 0, cinema::KControlPanelWidth, 16));
+        gc.DrawRect(GridRect(1, 1, cinema::KControlPanelWidth - 1, 16));
+        gc.SetBrushColor(TRgb(187, 220, 247));
+        gc.DrawRect(GridRect(170, 2, 300, 14));
+        gc.SetBrushColor(iCloseInside ? TRgb(176, 0, 0) : TRgb(255, 0, 0));
+        gc.DrawRect(CloseRect());
         gc.SetBrushStyle(CGraphicsContext::ENullBrush);
         gc.SetPenStyle(CGraphicsContext::ESolidPen);
         gc.SetPenColor(TRgb(255, 255, 255));
@@ -410,25 +473,27 @@ private:
         gc.DrawText(_L("Cinema"), TPoint(4, iTitleFont->AscentInPixels() + 1));
         gc.DiscardFont();
 
+        const TRect close = CloseRect();
+        gc.DrawLine(close.iTl + TPoint(4, 3), close.iBr - TPoint(5, 4));
+        gc.DrawLine(TPoint(close.iBr.iX - 5, close.iTl.iY + 3),
+                    TPoint(close.iTl.iX + 4, close.iBr.iY - 4));
         gc.UseFont(iSmallFont);
         const TPtrC states[] = { _L("Ready"), _L("Playing"), _L("Pausing"), _L("Paused"), _L("Seeking") };
         const TPtrC zooms[] = { _L("0.5:1"), _L("1:1"), _L("2:1"), _L("Full screen"), _L("Fast full screen") };
         TBuf<45> status(states[iState]);
         status.Append(_L("  |  "));
         status.Append(zooms[iZoom]);
-        gc.DrawText(status, GridRect(100, 0, cinema::KControlPanelWidth - 5, 16),
-                    iSmallFont->AscentInPixels() + 2, CGraphicsContext::ERight, 0);
         gc.SetPenColor(TRgb(0, 0, 0));
-        if (iName.Length())
-        {
-            DrawRow(gc, iName, 16);
-            DrawRow(gc, iDetails, 28);
-        }
-        else
-            DrawRow(gc, _L("Open a Cinepak AVI"), 16);
-        DrawRow(gc, _L("Volume"), 41);
-        DrawRow(gc, _L("Progress"), 56);
-
+        gc.DrawText(status, GridRect(173, 2, 298, 14),
+                    iSmallFont->AscentInPixels(), CGraphicsContext::ERight, 0);
+        gc.DiscardFont();
+        DrawRow(gc, _L("File:"), 5, 60, 16, *iLabelFont);
+        DrawRow(gc, _L("Format:"), 5, 60, 28, *iLabelFont);
+        DrawRow(gc, _L("Volume:"), 5, 60, 41, *iLabelFont);
+        DrawRow(gc, _L("Progress:"), 5, 60, 56, *iLabelFont);
+        DrawRow(gc, iName.Length() ? TPtrC(iName) : _L("Open a Cinepak AVI"), 61, 315, 16, *iSmallFont);
+        DrawRow(gc, iDetails, 61, 315, 28, *iSmallFont);
+        gc.UseFont(iSmallFont);
         TBuf<12> volume;
         volume.Format(_L("%d%%"), iVolume);
         gc.DrawText(volume, GridRect(265, 41, 315, 53),
@@ -448,6 +513,13 @@ private:
         const TRect progressBar = GridRect(61, 58, 199, 66);
         DrawMeter(gc, volumeBar, volumeBar.Width() * iVolume / 100);
         DrawMeter(gc, progressBar, iTotal ? progressBar.Width() * (iElapsed < iTotal ? iElapsed : iTotal) / iTotal : 0);
+        gc.SetPenStyle(CGraphicsContext::ESolidPen);
+        gc.SetPenColor(TRgb(205, 205, 205));
+        const TInt rows[] = {16, 28, 40, 55, 70};
+        for (TInt i = 0; i < 5; ++i)
+            gc.DrawLine(TPoint(1, GridY(rows[i])), TPoint(Size().iWidth - 1, GridY(rows[i])));
+        gc.SetPenColor(TRgb(27, 38, 48));
+        gc.DrawRect(TRect(TPoint(0, 0), Size()));
     }
 
     CEikAppUi& iUi;
@@ -455,12 +527,13 @@ private:
     CEikCommandButton* iButtons[4];
     CFont* iSmallFont;
     CFont* iTitleFont;
+    CFont* iLabelFont;
     TInt iVolume, iZoom, iState;
     TUint iElapsed, iTotal, iDragRevision;
     TSize iClipSize;
     TRect iWorkArea;
     TPoint iDragOffset;
-    TBool iDragging, iVolumeDrag, iPlaylistVisible;
+    TBool iDragging, iVolumeDrag, iCloseTracking, iCloseInside, iPlaylistVisible;
     TBuf<96> iName, iDetails;
 };
 
@@ -597,7 +670,7 @@ private:
         if (aType != EEventKey || (aKey.iModifiers & EModifierCtrl))
             return EKeyWasNotConsumed;
         if (aKey.iCode == 'f' || aKey.iCode == 'F')
-            iUi.HandleCommandL(ECinemaFastFull);
+            iUi.HandleCommandL(ECinemaToggleFastFull);
         else if (aKey.iCode == EKeyEscape)
             iUi.HandleCommandL(ECinemaPlaylist);
         else if (aKey.iCode == EKeyEnter)
@@ -653,12 +726,12 @@ public:
     {
         BaseConstructL();
         iTrace.Replace(iEikonEnv->FsSession(), _L("C:\\CinemaUi.txt"), EFileWrite);
-        Trace(iTrace, _L8("ui_version"), 311);
+        Trace(iTrace, _L8("ui_version"), 312);
         User::LeaveIfError(iOptions.CreateGlobal(cinema::KViewOptions, 4096, 4096));
         // R5 can expose old page contents when a named chunk is created.
         Mem::FillZ(iOptions.Base(), sizeof(cinema::TViewOptions));
         iLastTapZoom = 0;
-        iPreferredZoom = cinema::EHalf;
+        iPreferredZoom = iReturnZoom = cinema::EHalf;
         Options().iZoom = iPreferredZoom;
         Options().iVolume = 100;
         Options().iPauseRequested = EFalse;
@@ -669,6 +742,9 @@ public:
         Options().iVisibilityApplied = 0;
         iView = new(ELeave) CCinemaView(*this, Options());
         iView->ConstructL(ClientRect());
+        TRAPD(settingsError, RestoreSettingsL());
+        if (settingsError != KErrNone && settingsError != KErrNotFound)
+            Trace(iTrace, _L8("settings_load_error"), settingsError);
         iQueue = new(ELeave) CArrayFixFlat<TFileName>(8);
         iQueueSelection = iQueueCurrent = -1;
         TRAPD(loadError, RestoreQueueL());
@@ -698,7 +774,12 @@ public:
             RemoveFromStack(iPlaylist);
         }
         if (iRefresh)
+        {
             SaveQueue();
+            TRAPD(error, SaveSettingsL());
+            if (error != KErrNone)
+                Trace(iTrace, _L8("settings_save_error"), error);
+        }
         delete iRefresh;
         delete iPlaylist;
         delete iQueue;
@@ -751,6 +832,10 @@ private:
         case ECinemaDouble: SetZoom(cinema::EDouble); break;
         case ECinemaFull: SetZoom(cinema::EFull); break;
         case ECinemaFastFull: SetZoom(cinema::EFastFull); break;
+        case ECinemaToggleFastFull:
+            SetZoom(Options().iZoom == cinema::EFastFull ? iReturnZoom : cinema::EFastFull);
+            break;
+        case ECinemaLoop: iLoop = !iLoop; break;
         case ECinemaBlackBorders:
             Options().iBlackBorders = !Options().iBlackBorders;
             Trace(iTrace, _L8("black_borders"), Options().iBlackBorders);
@@ -878,6 +963,7 @@ private:
             aMenuPane->SetItemDimmed(ECinemaStop, !active);
             aMenuPane->SetItemDimmed(ECinemaSeekBack, !active);
             aMenuPane->SetItemDimmed(ECinemaSeekForward, !active);
+            aMenuPane->SetItemTextL(ECinemaLoop, iLoop ? _L("Loop video: On") : _L("Loop video: Off"));
         }
         if (aResourceId == R_CINEMA_PLAYLIST)
         {
@@ -952,6 +1038,8 @@ private:
         if (aMode <= cinema::EDouble && !iView->CanZoom(aMode))
             return;
         RecordTapZoom();
+        if (aMode == cinema::EFastFull && iPreferredZoom != cinema::EFastFull)
+            iReturnZoom = Options().iZoom;
         iPreferredZoom = aMode;
         ApplyZoom(aMode);
         if (!iMenuResume->IsActive())
@@ -972,7 +1060,7 @@ private:
     {
         iMenuResume->Cancel();
         HideVideoForUiL();
-        TRAPD(result, CEikonEnv::InfoWinL(_L("Cinema 0.3.11 | EPOC R5 ARM build 311"),
+        TRAPD(result, CEikonEnv::InfoWinL(_L("Cinema 0.3.12 | EPOC R5 ARM build 312"),
             _L("Cinema contributors | PatiSonic UI | MIT License")));
         RequestVisibility(ETrue);
         User::LeaveIfError(result);
@@ -996,6 +1084,11 @@ private:
 
     TInt AdvanceQueue()
     {
+        if (iLoop && iInput.Length())
+        {
+            Start();
+            return iProcess->Running();
+        }
         if (iQueueCurrent < 0 || iQueueCurrent + 1 >= iQueue->Count())
         {
             RecordTapZoom();
@@ -1175,6 +1268,70 @@ private:
     {
         WriteWordL(aFile, aPath.Length());
         User::LeaveIfError(aFile.Write(TPtrC8(reinterpret_cast<const TUint8*>(aPath.Ptr()), aPath.Size())));
+    }
+
+    void SettingsPaths(TFileName& aPath, TFileName& aTemp)
+    {
+        TFileName image;
+        Dll::FileName(image);
+        const TPtrC directory = TParsePtrC(image).DriveAndPath();
+        if (directory.Length() + 15 > aPath.MaxLength())
+            User::Leave(KErrOverflow);
+        aPath.Copy(directory);
+        aPath.Append(_L("CinemaPrefs.dat"));
+        aTemp.Copy(directory);
+        aTemp.Append(_L("CinemaPrefs.tmp"));
+    }
+
+    void RestoreSettingsL()
+    {
+        TFileName path, temp;
+        SettingsPaths(path, temp);
+        RFile file;
+        User::LeaveIfError(file.Open(iEikonEnv->FsSession(), path, EFileRead));
+        CleanupClosePushL(file);
+        if (ReadWordL(file) != 1)
+            User::Leave(KErrCorrupt);
+        const TInt volume = ReadWordL(file);
+        const TInt unmuted = ReadWordL(file);
+        const TInt zoom = ReadWordL(file);
+        const TInt returnZoom = ReadWordL(file);
+        const TInt x = ReadWordL(file);
+        const TInt y = ReadWordL(file);
+        const TInt loop = ReadWordL(file);
+        if (volume > 100 || unmuted < 1 || unmuted > 100 ||
+            zoom > cinema::EFastFull || returnZoom >= cinema::EFastFull || loop > 1)
+            User::Leave(KErrCorrupt);
+        CleanupStack::PopAndDestroy();
+        SetVolume(volume);
+        iUnmutedVolume = unmuted;
+        iPreferredZoom = zoom;
+        iReturnZoom = returnZoom;
+        iLoop = loop;
+        Options().iZoom = zoom;
+        iView->RestorePosition(TPoint(x, y));
+    }
+
+    void SaveSettingsL()
+    {
+        TFileName path, temp;
+        SettingsPaths(path, temp);
+        RFs& fs = iEikonEnv->FsSession();
+        RFile file;
+        User::LeaveIfError(file.Replace(fs, temp, EFileWrite));
+        CleanupClosePushL(file);
+        RecordTapZoom();
+        WriteWordL(file, 1);
+        WriteWordL(file, Options().iVolume);
+        WriteWordL(file, iUnmutedVolume);
+        WriteWordL(file, iPreferredZoom);
+        WriteWordL(file, iReturnZoom);
+        WriteWordL(file, iView->Position().iX);
+        WriteWordL(file, iView->Position().iY);
+        WriteWordL(file, iLoop);
+        User::LeaveIfError(file.Flush());
+        CleanupStack::PopAndDestroy();
+        User::LeaveIfError(fs.Replace(temp, path));
     }
 
     void RestoreQueueL()
@@ -1364,7 +1521,8 @@ private:
     TBool iPaneOnStack;
     CPeriodic* iMenuResume;
     CPeriodic* iRefresh;
-    TInt iUnmutedVolume, iPreferredZoom;
+    TInt iUnmutedVolume, iPreferredZoom, iReturnZoom;
+    TBool iLoop;
     TUint iLastTapZoom;
     TBool iViewOnStack;
     CCinemaView* iView;

@@ -19,3 +19,13 @@ The opt-in direct LCD experiment extends Phase 6. Compare Window Server and
 fast full screen over the same 60-second fixtures on the netBook before making
 a default-mode decision. Check menu, focus, redraw and suspend transitions
 alongside frame delivery and audio.
+
+## After display-mode validation
+
+- Add a Loop video toggle. When enabled, restart the current clip on natural
+  completion before applying playlist advance. Stop still stops playback.
+- Save the last volume, window position and selected zoom across launches.
+  Clamp the restored window position to the current work area and apply
+  the usual eligibility checks before re-entering fast full screen.
+- Apply the [PatiSonic-style UI refinements](ui-plan.md#patisonic-style-ui-refinements)
+  and verify the close button, dragging, and F zoom toggle on the netBook.

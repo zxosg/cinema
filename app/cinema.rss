@@ -52,7 +52,8 @@ RESOURCE MENU_PANE r_cinema_playback
         MENU_ITEM { command = ECinemaPlay; txt = "Play / Pause"; extratxt = "Space"; },
         MENU_ITEM { command = ECinemaStop; txt = "Stop"; extratxt = "Esc"; flags = EEikMenuItemSeparatorAfter; },
         MENU_ITEM { command = ECinemaSeekBack; txt = "Back 5 seconds"; extratxt = "Left"; },
-        MENU_ITEM { command = ECinemaSeekForward; txt = "Forward 5 seconds"; extratxt = "Right"; }
+        MENU_ITEM { command = ECinemaSeekForward; txt = "Forward 5 seconds"; extratxt = "Right"; },
+        MENU_ITEM { command = ECinemaLoop; txt = "Loop video: Off"; }
     };
 }
 

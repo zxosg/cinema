@@ -77,7 +77,7 @@ void CIndexedDisplay::ConstructL(TSetupTrace aTrace, TAny* aContext, volatile TI
     const TSize screenSize = iScreenSize;
     iDrawSize = iSize;
     iZoom = aZoom;
-    if (iScreen->DisplayMode() != EColor256 || iSize.iWidth > screenSize.iWidth ||
+    if ((!iZoom && iScreen->DisplayMode() != EColor256) || iSize.iWidth > screenSize.iWidth ||
         iSize.iHeight > screenSize.iHeight)
         User::Leave(KErrNotSupported);
 
@@ -120,6 +120,7 @@ void CIndexedDisplay::ConstructL(TSetupTrace aTrace, TAny* aContext, volatile TI
         iWindow->SetOrdinalPosition(0);
     if (iZoom)
     {
+        iGroup->EnableScreenChangeEvents();
         iWindow->PointerFilter(EPointerFilterDrag, 0);
         iWindow->SetPointerGrab(ETrue);
         CActiveScheduler::Add(this);
@@ -401,6 +402,11 @@ void CIndexedDisplay::RunL()
         return;
     TWsEvent event;
     iWs.GetEvent(event);
+    if (event.Type() == EEventScreenDeviceChanged)
+    {
+        iVerifiedLcd = 0;
+        iNeedsFullPresent = ETrue;
+    }
     if (event.Type() == EEventPointer)
     {
         const TPointerEvent& pointer = *event.Pointer();
@@ -545,6 +551,7 @@ TBool CIndexedDisplay::HasFocusGroup(TInt aGroup)
 TBool CIndexedDisplay::CanWriteLcd(const TViewOptions& aOptions)
 {
     return !(aOptions.iVisibilityRequest & 1) && aOptions.iZoom == EFastFull &&
+           iScreen->DisplayMode() == EColor256 &&
            HasFocusGroup(aOptions.iForegroundGroup);
 }
 
@@ -580,8 +587,6 @@ TInt CIndexedDisplay::PresentFastIndexed(const TUint8* aData, TUint aBytes,
         return PresentIndexedFallback(aData, aBytes, aStride);
     if (!CanWriteLcd(aOptions))
     {
-        if (aOptions.iZoom == EFastFull && !(aOptions.iVisibilityRequest & 1))
-            aOptions.iZoom = EHalf;
         iVerifiedLcd = 0;
         return PresentIndexedFallback(aData, aBytes, aStride);
     }
