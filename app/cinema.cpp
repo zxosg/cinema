@@ -5,7 +5,7 @@
 #include <eikdoc.h>
 #include <eikenv.h>
 #include <eikcmbut.h>
-#include "avi_file.h"
+#include "avi.h"
 #include "view_options.h"
 #include "trace.h"
 #include <eikon.rsg>
@@ -18,11 +18,33 @@ const TUid KCinemaUid = {0x0F9C2B74};
 _LIT(KWorker, "CinemaPlayer.exe");
 _LIT(KAviExtension, ".avi");
 
+// The GUI only inspects headers. Keep its file adapter stack-sized and
+// leave caching to the playback worker.
+class THeaderSource : public cinema::AviSource
+{
+public:
+    THeaderSource(RFile& aFile, TInt aSize) : iFile(aFile), iSize(aSize) {}
+    cinema::AviOffset Size() const { return iSize; }
+
+    bool Read(cinema::AviOffset aOffset, cinema::AviByte* aBytes, unsigned int aCount)
+    {
+        if (aOffset > iSize || aCount > iSize - aOffset)
+            return false;
+        TPtr8 destination(aBytes, 0, aCount);
+        return iFile.Read(aOffset, destination, aCount) == KErrNone &&
+            destination.Length() == static_cast<TInt>(aCount);
+    }
+
+private:
+    RFile& iFile;
+    cinema::AviOffset iSize;
+};
+
 class CPlayerProcess : public CActive
 {
 public:
     CPlayerProcess(CEikonEnv& aEnv, RFile& aTrace)
-        : CActive(EPriorityStandard), iEnv(aEnv), iTrace(aTrace)
+        : CActive(EPriorityStandard), iEnv(aEnv), iProcess(), iTrace(aTrace)
     {
         CActiveScheduler::Add(this);
     }
@@ -177,7 +199,7 @@ public:
     {
         BaseConstructL();
         iTrace.Replace(iEikonEnv->FsSession(), _L("C:\\CinemaUi.txt"), EFileWrite);
-        Trace(iTrace, _L8("ui_version"), 201);
+        Trace(iTrace, _L8("ui_version"), 202);
         User::LeaveIfError(iOptions.CreateGlobal(cinema::KViewOptions, 4096, 4096));
         Options().iZoom = cinema::ENative;
         Options().iVolume = 100;
@@ -287,32 +309,30 @@ private:
         CleanupClosePushL(file);
         TInt length;
         User::LeaveIfError(file.Size(length));
-        // The file-source cache lives on the heap, outside the UI stack.
-        cinema::AviFileSource* source = new(ELeave) cinema::AviFileSource(file);
-        CleanupStack::PushL(TCleanupItem(DeleteSource, source));
-        source->SetSize(length);
+        if (length < 0)
+            User::Leave(KErrCorrupt);
+        THeaderSource source(file, length);
         cinema::AviReader reader;
         Trace(iTrace, _L8("inspect_input"));
-        const cinema::AviResult result = reader.Open(*source);
+        const cinema::AviResult result = reader.Open(source);
         Trace(iTrace, _L8("inspect_result"), result);
-        CleanupStack::PopAndDestroy(2); // source, file
+        Trace(iTrace, _L8("close_input"));
+        CleanupStack::PopAndDestroy(); // file
+        Trace(iTrace, _L8("input_closed"));
         if (result != cinema::AviOk)
         {
             iEikonEnv->InfoMsg(_L("Choose a Cinepak AVI with 8 kHz mono PCM"));
             return;
         }
-        iProcess->Stop();
+        if (iProcess->IsActive())
+            iProcess->Stop();
+        Trace(iTrace, _L8("store_input_path"));
         iInput.Copy(aPath);
         iLastFolder.Copy(selected.DriveAndPath());
         Trace(iTrace, _L8("display_metadata"));
         iView->SetClip(selected.NameAndExt(), reader.Format());
         Trace(iTrace, _L8("metadata_ready"));
         Start();
-    }
-
-    static void DeleteSource(TAny* aSource)
-    {
-        delete static_cast<cinema::AviFileSource*>(aSource);
     }
 
     void Start()

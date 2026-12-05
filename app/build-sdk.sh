@@ -44,7 +44,7 @@ compile cinema.cpp DLL
 compile avi.cpp DLL
 compile avi_file.cpp DLL
 set -- "$lib/edll.o" cinema.o "$lib/eikon.lib" "$lib/cone.lib" \
-    "$lib/apparc.lib" avi_file.o avi.o "$lib/ws32.lib" "$lib/gdi.lib" "$lib/efsrv.lib" "$lib/euser.lib"
+    "$lib/apparc.lib" avi.o "$lib/ws32.lib" "$lib/gdi.lib" "$lib/efsrv.lib" "$lib/euser.lib"
 arm-epoc-pe-ld -s --dll -e _E32Dll --base-file cinema.bas -o cinema.pe "$@"
 arm-epoc-pe-dlltool --as=arm-epoc-pe-as --def cinema.def \
     --dllname 'Cinema[0f9c2b74].app' --base-file cinema.bas --output-exp cinema.exp "$@"
