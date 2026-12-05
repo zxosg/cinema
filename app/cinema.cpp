@@ -11,6 +11,7 @@
 #include "view_options.h"
 #include "trace.h"
 #include <eikon.rsg>
+#include "cinema.rsg"
 
 #include "cinema.hrh"
 
@@ -277,11 +278,12 @@ public:
     {
         BaseConstructL();
         iTrace.Replace(iEikonEnv->FsSession(), _L("C:\\CinemaUi.txt"), EFileWrite);
-        Trace(iTrace, _L8("ui_version"), 301);
+        Trace(iTrace, _L8("ui_version"), 302);
         User::LeaveIfError(iOptions.CreateGlobal(cinema::KViewOptions, 4096, 4096));
         Options().iZoom = cinema::EHalf;
         Options().iVolume = 100;
         Options().iPauseRequested = EFalse;
+        Options().iBlackBorders = EFalse;
         iUnmutedVolume = 100;
         Options().iForegroundGroup = iEikonEnv->RootWin().Identifier();
         Options().iVisibilityRequest = 0;
@@ -326,6 +328,10 @@ private:
         case ECinemaDouble: SetZoom(cinema::EDouble); break;
         case ECinemaFull: SetZoom(cinema::EFull); break;
         case ECinemaFastFull: SetZoom(cinema::EFastFull); break;
+        case ECinemaBlackBorders:
+            Options().iBlackBorders = !Options().iBlackBorders;
+            Trace(iTrace, _L8("black_borders"), Options().iBlackBorders);
+            break;
         case ECinemaCycleZoom: SetZoom((Options().iZoom + 1) % 4); break;
         case ECinemaVolumeDown: SetVolume(Options().iVolume - 10); break;
         case ECinemaVolumeUp: SetVolume(Options().iVolume + 10); break;
@@ -417,6 +423,9 @@ private:
     {
         HideVideoForUiL();
         CEikAppUi::DynInitMenuPaneL(aResourceId, aMenuPane);
+        if (aResourceId == R_CINEMA_ZOOM)
+            aMenuPane->SetItemTextL(ECinemaBlackBorders,
+                Options().iBlackBorders ? _L("Black borders: On") : _L("Black borders: Off"));
         WatchMenuClose();
     }
 

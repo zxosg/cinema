@@ -600,3 +600,18 @@ work, and that menu dismissal restores fast playback at the small zoom.
 The 0.3.1 ARM build passed at `-O2`, all 11 host tests passed, and
 PLPTools verified `C:\Cinema-0.3.1.sis` byte for byte. The new panel
 and Cinema's driver volume on this device remain to be checked.
+
+## Cinema 0.3.2 optional full-screen borders
+
+Play a 320×180 clip such as `output.avi` and choose **Zoom → Full screen**.
+Toggle **Black borders** on and off. On a 640×480 netBook the centered
+picture is 640×360, so there should be 60 black pixels above and below it
+when the option is on. Verify that the menu, a smaller zoom, switching apps
+and playback completion remove the border along with the video window.
+Repeat with a 320×240 clip to confirm that the toggle leaves the picture
+unchanged when it fills the LCD. The border is a Window Server blank
+window behind the video, with no additional framebuffer writes.
+
+The 0.3.2 ARM build and all 11 host tests passed. PLPTools verified
+`C:\Cinema-0.3.2.sis` byte for byte. The border appearance and Window
+Server handoff checks remain to be confirmed on-device.

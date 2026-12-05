@@ -364,6 +364,7 @@ private:
         iFocusHidden = unfocused;
         const TBool hidden = unfocused || (request & 1);
         iDisplay->SetVideoVisible(!hidden);
+        iDisplay->SetBlackBorders(iOptions->iBlackBorders);
         iOptions->iVisibilityApplied = request;
         return hidden;
     }

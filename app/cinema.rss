@@ -43,7 +43,8 @@ RESOURCE MENU_PANE r_cinema_zoom
         MENU_ITEM { command = ECinemaNative; txt = "1:1"; },
         MENU_ITEM { command = ECinemaDouble; txt = "2:1"; },
         MENU_ITEM { command = ECinemaFull; txt = "Full screen"; },
-        MENU_ITEM { command = ECinemaFastFull; txt = "Fast full screen (netBook)"; }
+        MENU_ITEM { command = ECinemaFastFull; txt = "Fast full screen (netBook)"; },
+        MENU_ITEM { command = ECinemaBlackBorders; txt = "Black borders: Off"; }
     };
 }
 

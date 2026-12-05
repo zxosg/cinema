@@ -40,11 +40,12 @@ public:
 };
 
 CIndexedDisplay::CIndexedDisplay(const TSize& aSize)
-    : CActive(EPriorityLow), iGroup(0), iWindow(0), iScreen(0), iGc(0), iBitmap(0), iRow(0),
+    : CActive(EPriorityLow), iGroup(0), iWindow(0), iBorderWindow(0), iScreen(0), iGc(0), iBitmap(0), iRow(0),
       iColumns(0), iRows(0), iRowBytes(0), iDirectDoubleUploads(0), iPartialPresents(0), iUnchangedPresents(0),
       iSize(aSize), iOrigin(0, 0), iVerifiedLcd(0),
       iDirectLcdFrames(0), iLcdVerificationFailures(0), iZoom(0),
       iAppliedZoom(ENative), iPreviousZoom(ENative), iDragging(EFalse), iConnected(EFalse), iGroupOpen(EFalse), iWindowOpen(EFalse),
+      iBorderWindowOpen(EFalse), iBlackBorders(EFalse), iBordersVisible(EFalse),
       iHasFrame(EFalse), iNeedsFullPresent(ETrue), iVideoVisible(ETrue)
 {
 }
@@ -95,6 +96,16 @@ void CIndexedDisplay::ConstructL(TSetupTrace aTrace, TAny* aContext, volatile TI
     iGroup = new(ELeave) RWindowGroup(iWs);
     User::LeaveIfError(iGroup->Construct(1, EFalse));
     iGroupOpen = ETrue;
+    if (iZoom)
+    {
+        iBorderWindow = new(ELeave) RBlankWindow(iWs);
+        User::LeaveIfError(iBorderWindow->Construct(*iGroup, 3));
+        iBorderWindowOpen = ETrue;
+        iBorderWindow->SetColor(TRgb(0, 0, 0));
+        iBorderWindow->SetExtent(TPoint(0, 0), screenSize);
+        iBorderWindow->SetVisible(EFalse);
+        iBorderWindow->Activate();
+    }
     if (aTrace)
         aTrace(aContext, _L8("window_construct"));
     iWindow = new(ELeave) RBackedUpWindow(iWs);
@@ -105,6 +116,8 @@ void CIndexedDisplay::ConstructL(TSetupTrace aTrace, TAny* aContext, volatile TI
     User::LeaveIfError(iWindow->SetExtentErr(iOrigin, iSize));
     iWindow->MaintainBackup();
     iWindow->Activate();
+    if (iBorderWindowOpen)
+        iWindow->SetOrdinalPosition(0);
     if (iZoom)
     {
         iWindow->SetPointerGrab(ETrue);
@@ -167,6 +180,9 @@ CIndexedDisplay::~CIndexedDisplay()
     if (iWindowOpen)
         iWindow->Close();
     delete iWindow;
+    if (iBorderWindowOpen)
+        iBorderWindow->Close();
+    delete iBorderWindow;
     if (iGroupOpen)
         iGroup->Close();
     delete iGroup;
@@ -366,6 +382,7 @@ TInt CIndexedDisplay::ApplyZoom()
     if (iAppliedZoom != EFull && iAppliedZoom != EFastFull && iAppliedZoom != EDouble)
         iPreviousZoom = iAppliedZoom;
     iAppliedZoom = mode;
+    UpdateBlackBorders();
     iVerifiedLcd = 0;
     iNeedsFullPresent = ETrue;
     return KErrNone;
@@ -411,6 +428,30 @@ void CIndexedDisplay::DoCancel()
     iWs.EventReadyCancel();
 }
 
+void CIndexedDisplay::UpdateBlackBorders()
+{
+    if (!iBorderWindowOpen)
+        return;
+
+    const TBool visible = iBlackBorders && iVideoVisible &&
+        (iAppliedZoom == EFull || iAppliedZoom == EFastFull) &&
+        iDrawSize != iScreenSize;
+    if (visible == iBordersVisible)
+        return;
+
+    iBorderWindow->SetVisible(visible);
+    iBordersVisible = visible;
+}
+
+void CIndexedDisplay::SetBlackBorders(TBool aEnabled)
+{
+    if (iBlackBorders == aEnabled)
+        return;
+    iBlackBorders = aEnabled;
+    UpdateBlackBorders();
+    iWs.Flush();
+}
+
 void CIndexedDisplay::SetVideoVisible(TBool aVisible)
 {
     if (iVideoVisible == aVisible)
@@ -421,6 +462,7 @@ void CIndexedDisplay::SetVideoVisible(TBool aVisible)
     if (aVisible)
         iGroup->SetOrdinalPosition(0);
     iWindow->SetVisible(aVisible);
+    UpdateBlackBorders();
     iWs.Flush();
     // A synchronous server request orders the visibility change before the
     // worker acknowledges it to the UI.

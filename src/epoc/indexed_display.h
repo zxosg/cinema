@@ -17,6 +17,7 @@ struct TViewOptions
     // acknowledges the exact request after applying it in Window Server.
     volatile TUint iVisibilityRequest;
     volatile TUint iVisibilityApplied;
+    volatile TInt iBlackBorders;
 };
 class CWritableIndexedBitmap;
 
@@ -39,6 +40,7 @@ public:
     // it does not pace frames to the LCD refresh.
     TInt Present();
     void SetVideoVisible(TBool aVisible);
+    void SetBlackBorders(TBool aEnabled);
     TBool HasFocusGroup(TInt aGroup);
     TInt PresentFastIndexed(const TUint8* aData, TUint aBytes, TUint aStride,
                             TViewOptions& aOptions);
@@ -63,6 +65,7 @@ private:
     TInt ApplyZoom();
     TBool UploadDoubleDirect(const TUint8* aData, TUint aStride);
     void ClampOrigin();
+    void UpdateBlackBorders();
     TBool CanWriteLcd(const TViewOptions& aOptions);
     TBool VerifyLcd(const TUint8* aBase, const TUint8* aData, TUint aStride) const;
     TInt PresentIndexedFallback(const TUint8* aData, TUint aBytes, TUint aStride);
@@ -70,6 +73,7 @@ private:
     RWsSession iWs;
     RWindowGroup* iGroup;
     RBackedUpWindow* iWindow;
+    RBlankWindow* iBorderWindow;
     CWsScreenDevice* iScreen;
     CWindowGc* iGc;
     CWritableIndexedBitmap* iBitmap;
@@ -92,6 +96,7 @@ private:
     TBool iConnected;
     TBool iGroupOpen;
     TBool iWindowOpen;
+    TBool iBorderWindowOpen, iBlackBorders, iBordersVisible;
     TBool iHasFrame, iNeedsFullPresent, iVideoVisible;
 };
 }

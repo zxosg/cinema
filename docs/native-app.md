@@ -71,3 +71,10 @@ fast full screen for a menu or another app returns to 0.5:1.
 The Audio menu and volume buttons set the ER5 sound driver level where
 supported. Mute also sends A-law silence. The worker reports the
 driver's volume capabilities, mode, value and last set status.
+
+## Full-screen black borders
+
+**Zoom → Black borders** toggles a black background behind full-screen video.
+The menu shows the current On or Off state. It starts Off each time Cinema
+opens. Use **Full screen** with a widescreen clip to see the top and bottom
+borders. A clip that fills the screen has no unused area to cover.
