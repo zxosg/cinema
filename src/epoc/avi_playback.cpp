@@ -60,7 +60,7 @@ public:
         iStats.iAudioCachedBytes = iAudioSource.CachedPayloadBytes();
     }
 
-    void PlayL(TPlaybackStageTrace aTrace, TAny* aContext)
+    void PlayL(TPlaybackStageTrace aTrace, TAny* aContext, TBool aBesideMenu)
     {
         Mark(TPlaybackStats::EOpen, aTrace, aContext);
         TInt fileSize = 0;
@@ -94,7 +94,7 @@ public:
         iFrame = static_cast<TUint8*>(User::AllocL(iFrameBytes));
         iPacket = static_cast<TUint8*>(User::AllocL(KMaxPacket));
         Mark(TPlaybackStats::EDisplay, aTrace, aContext);
-        iDisplay = CIndexedDisplay::NewL(TSize(format.width, format.height));
+        iDisplay = CIndexedDisplay::NewL(TSize(format.width, format.height), 0, 0, aBesideMenu);
         if (iDecoder.ResetIndexed(iFrame, iFrameBytes, format.width, format.height, iStride,
                                   iDisplay->PaletteIndex(), CIndexedDisplay::PaletteEntries) != CinepakOk)
             User::Leave(KErrNotSupported);
@@ -347,11 +347,12 @@ private:
 };
 }
 
-void PlayAviL(RFile& aFile, TPlaybackStats& aStats, TPlaybackStageTrace aTrace, TAny* aContext)
+void PlayAviL(RFile& aFile, TPlaybackStats& aStats, TPlaybackStageTrace aTrace,
+              TAny* aContext, TBool aBesideMenu)
 {
     CPlayback* playback = new(ELeave) CPlayback(aFile, aStats);
     CleanupStack::PushL(playback);
-    playback->PlayL(aTrace, aContext);
+    playback->PlayL(aTrace, aContext, aBesideMenu);
     CleanupStack::PopAndDestroy();
 }
 }

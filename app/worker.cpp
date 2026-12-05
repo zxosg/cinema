@@ -20,7 +20,7 @@ static void RunL()
     CleanupStack::PushL(scheduler);
     CActiveScheduler::Install(scheduler);
     TPlaybackStats stats = TPlaybackStats();
-    TRAPD(result, PlayAviL(input, stats));
+    TRAPD(result, PlayAviL(input, stats, 0, 0, ETrue));
     CActiveScheduler::Install(0);
     CleanupStack::PopAndDestroy(3); // scheduler, input, fs
     User::LeaveIfError(result);

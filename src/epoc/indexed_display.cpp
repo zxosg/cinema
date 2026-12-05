@@ -4,22 +4,22 @@ namespace cinema
 {
 CIndexedDisplay::CIndexedDisplay(const TSize& aSize)
     : iGroup(0), iWindow(0), iScreen(0), iGc(0), iBitmap(0), iRow(0),
-      iSize(aSize), iConnected(EFalse), iGroupOpen(EFalse), iWindowOpen(EFalse),
+      iSize(aSize), iOrigin(0, 0), iConnected(EFalse), iGroupOpen(EFalse), iWindowOpen(EFalse),
       iHasFrame(EFalse)
 {
 }
 
 CIndexedDisplay* CIndexedDisplay::NewL(const TSize& aSize, TSetupTrace aTrace,
-                                        TAny* aContext)
+                                        TAny* aContext, TBool aBesideMenu)
 {
     CIndexedDisplay* display = new(ELeave) CIndexedDisplay(aSize);
     CleanupStack::PushL(display);
-    display->ConstructL(aTrace, aContext);
+    display->ConstructL(aTrace, aContext, aBesideMenu);
     CleanupStack::Pop();
     return display;
 }
 
-void CIndexedDisplay::ConstructL(TSetupTrace aTrace, TAny* aContext)
+void CIndexedDisplay::ConstructL(TSetupTrace aTrace, TAny* aContext, TBool aBesideMenu)
 {
     if (iSize.iWidth <= 0 || iSize.iHeight <= 0)
         User::Leave(KErrArgument);
@@ -37,6 +37,16 @@ void CIndexedDisplay::ConstructL(TSetupTrace aTrace, TAny* aContext)
         iSize.iHeight > screenSize.iHeight)
         User::Leave(KErrNotSupported);
 
+    if (aBesideMenu)
+    {
+        // The player window is in a separate, foreground group. Keep it
+        // entirely in the right half so it cannot cover the left File menu.
+        if (iSize.iWidth > screenSize.iWidth / 2)
+            User::Leave(KErrNotSupported);
+        iOrigin = TPoint(screenSize.iWidth - iSize.iWidth,
+                         (screenSize.iHeight - iSize.iHeight) / 2);
+    }
+
     // R5 window client handles bind to the session's command buffer.
     // Construct the wrappers only after Connect has established the buffer.
     if (aTrace)
@@ -51,7 +61,7 @@ void CIndexedDisplay::ConstructL(TSetupTrace aTrace, TAny* aContext)
     iWindowOpen = ETrue;
     if (aTrace)
         aTrace(aContext, _L8("window_activate"));
-    User::LeaveIfError(iWindow->SetExtentErr(TPoint(0, 0), iSize));
+    User::LeaveIfError(iWindow->SetExtentErr(iOrigin, iSize));
     iWindow->MaintainBackup();
     iWindow->Activate();
     iGroup->SetOrdinalPosition(0);
@@ -164,7 +174,7 @@ TInt CIndexedDisplay::Present()
 TRgb CIndexedDisplay::SampleOrigin()
 {
     TRgb pixel;
-    iScreen->GetPixel(pixel, TPoint(0, 0));
+    iScreen->GetPixel(pixel, iOrigin);
     return pixel;
 }
 }

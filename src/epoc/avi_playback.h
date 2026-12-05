@@ -21,7 +21,8 @@ struct TPlaybackStats
 // Requires an installed active scheduler that is not already running.
 typedef void (*TPlaybackStageTrace)(TAny* aContext, TPlaybackStats::TStage aStage);
 void PlayAviL(RFile& aFile, TPlaybackStats& aStats,
-              TPlaybackStageTrace aTrace = 0, TAny* aContext = 0);
+              TPlaybackStageTrace aTrace = 0, TAny* aContext = 0,
+              TBool aBesideMenu = EFalse);
 }
 
 #endif

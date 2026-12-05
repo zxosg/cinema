@@ -10,7 +10,7 @@ class CIndexedDisplay : public CBase
 public:
     typedef void (*TSetupTrace)(TAny* aContext, const TDesC8& aStage);
     static CIndexedDisplay* NewL(const TSize& aSize, TSetupTrace aTrace = 0,
-                                 TAny* aContext = 0);
+                                 TAny* aContext = 0, TBool aBesideMenu = EFalse);
     ~CIndexedDisplay();
 
     // Copy an RGB24 surface into the staging bitmap. No source bytes are
@@ -28,7 +28,7 @@ public:
 private:
     explicit CIndexedDisplay(const TSize& aSize);
     TBool ValidSpan(const TUint8* aData, TUint aBytes, TUint aStride, TUint aRowBytes) const;
-    void ConstructL(TSetupTrace aTrace, TAny* aContext);
+    void ConstructL(TSetupTrace aTrace, TAny* aContext, TBool aBesideMenu);
 
     RWsSession iWs;
     RWindowGroup* iGroup;
@@ -38,6 +38,7 @@ private:
     CWsBitmap* iBitmap;
     HBufC8* iRow;
     TSize iSize;
+    TPoint iOrigin;
     TUint8 iPaletteIndex[PaletteEntries];
     TBool iConnected;
     TBool iGroupOpen;

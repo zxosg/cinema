@@ -332,3 +332,7 @@ PLPTools transferred the SIS to `E:\Cinema.sis` and verified it by reading the f
 On Cinema 0.1.0, File → Open produced `USER 22` on the netBook. The panic indicates an out-of-range position in an 8-bit descriptor. Cinema passed an empty path to the R5 dialog, while the working PatiSonic picker supplies a drive-qualified path. An empty starting path is the likely trigger. [USER panic reference](https://docs.huihoo.com/symbian/s60-5th-edition-cpp-developers-library-v2.1/GUID-35228542-8C95-4849-A73F-2B4F082F0C44/sdk/doc_source/reference/SystemPanics/UserPanics.html)
 
 Cinema 0.1.1 seeds the picker with C: on first use and remembers the selected folder. It checks the AVI extension after the dialog returns. The new SIS cross-built, its resource and payload checks passed, and PLPTools transferred it to `E:\Cinema-0.1.1.sis`. The user confirmed that the updated native app opened and played a 60-second clip from E:. The report did not specify the frame rate, frame counts or perceived A/V sync.
+
+### EIKON menu visibility
+
+On 0.1.1 the playback window covered the File menu. The worker uses a separate foreground Window Server group and originally placed the video at `(0, 0)`. Version 0.1.2 places native-app video in the right half of the 640×480 display, vertically centered, leaving the left File menu area clear. Standalone benchmark placement remains at the origin. The native SIS cross-built successfully. The menu visibility and Stop command still need a playback check on the netBook.
