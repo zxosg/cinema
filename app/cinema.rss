@@ -1,0 +1,33 @@
+NAME CINE
+#include <eikdef.rh>
+#include <eikmenu.rh>
+#include "cinema.hrh"
+
+RESOURCE RSS_SIGNATURE {}
+RESOURCE TBUF { buf = ""; }
+RESOURCE EIK_APP_INFO { menubar = r_cinema_menu; hotkeys = r_cinema_hotkeys; }
+
+RESOURCE HOTKEYS r_cinema_hotkeys
+{
+    control =
+    {
+        HOTKEY { command = ECinemaOpen; key = 'o'; },
+        HOTKEY { command = ECinemaStop; key = 's'; },
+        HOTKEY { command = EEikCmdExit; key = 'e'; }
+    };
+}
+
+RESOURCE MENU_BAR r_cinema_menu
+{
+    titles = { MENU_TITLE { menu_pane = r_cinema_file; txt = "File"; } };
+}
+
+RESOURCE MENU_PANE r_cinema_file
+{
+    items =
+    {
+        MENU_ITEM { command = ECinemaOpen; txt = "Open AVI..."; },
+        MENU_ITEM { command = ECinemaStop; txt = "Stop"; },
+        MENU_ITEM { command = EEikCmdExit; txt = "Close"; }
+    };
+}

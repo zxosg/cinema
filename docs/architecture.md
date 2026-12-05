@@ -55,3 +55,9 @@ The portable decoder can also bind an 8-bit surface and borrow the R5 display's 
 Each AVI cursor can reuse payload bytes found in its structural read cache. The player logs actual file-server read calls and ticks separately for each cursor, including startup/header reads. It also reports how many payload bytes the cache supplied. Reads stay positional and bounded by the validated AVI spans.
 
 The diagnostic launcher prefers the drive it was launched from when that drive is C:, D: or E:. It then tries the other fixture paths. Both the launch drive and the actual input drive appear in the report.
+
+## Phase 7 EIKON shell
+
+The EIKON app owns file selection and playback controls. It starts a sibling E32 worker process and passes the selected path as its command line. The worker runs the existing audio-master playback engine on its own active scheduler. The GUI watches process completion, reports the exit result, and can stop the worker. The worker owns its Window Server window and audio channel so these resources have the worker's lifetime.
+
+The host converter encodes the video first, reads back its frame count, then muxes that video with an exact PCM sample count. This preserves a single-RIFF AVI and keeps the converter's FFmpeg dependencies on the host.

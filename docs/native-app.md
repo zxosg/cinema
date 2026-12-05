@@ -1,0 +1,30 @@
+# Cinema for the Psion netBook
+
+## Convert a video
+
+Use Python 3 and FFmpeg with the Cinepak encoder and ffprobe available on PATH.
+
+```sh
+python3 tools/convert.py input.mp4 output.avi
+python3 tools/convert.py --fps 15 input.mp4 output-15fps.avi
+```
+
+The default is 12 fps. The converter fits the picture into 320×240, pads the frame, and writes Cinepak video with 8 kHz mono signed 16-bit PCM in a single RIFF AVI. It pads short or missing soundtracks with silence, trims the PCM based on the encoded frame count, and creates a new AVI without replacing an existing file.
+
+## Install and play
+
+1. Transfer [Cinema.sis](../artifacts/app/Cinema.sis) and an AVI to the netBook. Open the SIS in System and select an installation drive. The package installs the app, its menu resource and the playback worker under `\System\Apps\Cinema\`.
+2. From Extras, open Cinema. If needed, use System to open `Cinema.app` in the installation directory. The app uses the stock EPOC icon. [R5 application information files](https://waghornswood.net.nz/Auda/psion/sysdoc/adk/DevTools/Tool_Guide_aiftool.html)
+3. Choose **File → Open AVI** or press **Ctrl+O** and select the clip. The AVI can be on a different drive from the app. **Ctrl+S** stops playback and **Ctrl+E** closes Cinema.
+4. For validation, open the 12 fps fixture, check that it plays to the end and observe flash/beep alignment. Play it again, stop partway through and start it again to check that audio and display resources are released. Close Cinema, then remove it through Add/Remove. Reopen Extras to check that the entry is gone.
+
+The standalone benchmark remains available for gathering timing reports. The installed app uses the same indexed playback engine with native EIKON file selection.
+
+## Build
+
+```sh
+python3 app/build.py
+PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests -v
+```
+
+The build sends source to the existing Synology SDK container via the dedicated SSH account and builds in an isolated temporary directory. It uses GCC 3.0 with the MARM release flags, PETRAN, and the original R5 `rcomp.exe` and `makesis.exe` under Wine. The output under `artifacts/app/` includes the installable SIS, its three component files and the build log. `0x0F9C2B74` is the provisional development UID for this package and app.

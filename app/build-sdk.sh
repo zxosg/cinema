@@ -1,0 +1,63 @@
+#!/bin/sh
+set -eu
+sdk=/psion/epoc_cpp_sdk
+PATH=/psion/gcc-3.0-psion-98r2-9/bin:$PATH
+export PATH
+lib=$sdk/epoc32/release/marm/rel
+include=$sdk/epoc32/include
+scratch=$(mktemp -d)
+trap 'rm -rf "$scratch"' EXIT
+cd "$scratch"
+tar -xf -
+
+compile()
+{
+    src=$1
+    kind=$2
+    arm-epoc-pe-g++ -c -nostdinc -I "$include" \
+        -march=armv4t -mapcs-32 -mshort-load-bytes -msoft-float \
+        -O2 -fcheck-new -fvtable-thunks \
+        -D__SYMBIAN32__ -D__PSISOFT32__ -D__GCC32__ -D__EPOC32__ \
+        -D__MARM__ "-D__${kind}__" -DNDEBUG "$src" -o "${src%.cpp}.o"
+}
+
+link_image()
+{
+    entry=$1
+    shift
+    arm-epoc-pe-ld -s -e "$entry" --base-file image.bas -o image.pe "$@"
+    arm-epoc-pe-dlltool --as=arm-epoc-pe-as --output-exp image.exp \
+        --base-file image.bas "$@"
+    arm-epoc-pe-ld -s -e "$entry" -o image.pe image.exp "$@"
+}
+
+exec 3>&1
+exec 1>&2
+set -x
+export WINEPREFIX="$scratch/wine" WINEDEBUG=-all
+arm-epoc-pe-cpp -I "$include" -I . cinema.rss > cinema.rpp
+sed -i '/^# [0-9]/d' cinema.rpp
+wine "$sdk/epoc32/tools/rcomp.exe" -oCinema.rsc -hcinema.rsg -icinema.rss -scinema.rpp
+grep -q R_CINEMA_MENU cinema.rsg
+
+compile cinema.cpp DLL
+set -- "$lib/edll.o" cinema.o "$lib/eikon.lib" "$lib/cone.lib" \
+    "$lib/apparc.lib" "$lib/ws32.lib" "$lib/gdi.lib" "$lib/efsrv.lib" "$lib/euser.lib"
+arm-epoc-pe-ld -s --dll -e _E32Dll --base-file cinema.bas -o cinema.pe "$@"
+arm-epoc-pe-dlltool --as=arm-epoc-pe-as --def cinema.def \
+    --dllname 'Cinema[0f9c2b74].app' --base-file cinema.bas --output-exp cinema.exp "$@"
+arm-epoc-pe-ld -s --dll -e _E32Dll -o cinema.pe cinema.exp "$@"
+arm-epoc-pe-objdump -p cinema.pe | sed -n '/Ordinal Base/,+13p'
+petran cinema.pe Cinema.app -nocall -uid1 0x10000079 -uid2 0x1000006c -uid3 0x0f9c2b74
+
+for source in worker.cpp avi.cpp cinepak.cpp pcm_alaw.cpp playback_clock.cpp \
+    avi_file.cpp avi_playback.cpp indexed_display.cpp pcm_audio.cpp; do
+    compile "$source" EXE
+done
+link_image _E32Startup "$lib/eexe.o" worker.o avi.o cinepak.o pcm_alaw.o playback_clock.o \
+    avi_file.o avi_playback.o indexed_display.o pcm_audio.o "$lib/ws32.lib" \
+    "$lib/fbscli.lib" "$lib/gdi.lib" "$lib/efsrv.lib" "$lib/euser.lib"
+petran image.pe CinemaPlayer.exe -nocall -uid1 0x1000007a -uid2 0 -uid3 0
+wine "$sdk/epoc32/tools/makesis.exe" cinema.pkg Cinema.sis
+wineserver -w
+tar -cf - Cinema.app Cinema.rsc CinemaPlayer.exe Cinema.sis >&3

@@ -1,0 +1,53 @@
+#!/usr/bin/env python3
+"""Check that short Cinepak clips get exactly the required PCM duration."""
+
+import json
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+
+from test_avi import ROOT
+
+
+class ConverterTest(unittest.TestCase):
+    def test_video_with_and_without_audio(self):
+        for with_audio, fps in [(False, 15), (True, 12)]:
+            with self.subTest(with_audio=with_audio), tempfile.TemporaryDirectory() as scratch:
+                source = Path(scratch) / "source.mkv"
+                output = Path(scratch) / "cinema.avi"
+                audio = [
+                    "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=44100:duration=0.4",
+                ] if with_audio else []
+                subprocess.run([
+                    "ffmpeg", "-nostdin", "-v", "error", "-f", "lavfi", "-i",
+                    "testsrc2=size=480x270:rate=20:duration=1", *audio,
+                    "-c:v", "mpeg4", str(source),
+                ], check=True)
+                subprocess.run([
+                    sys.executable, str(ROOT / "tools/convert.py"),
+                    "--fps", str(fps), str(source), str(output),
+                ], check=True)
+                streams = json.loads(subprocess.check_output([
+                    "ffprobe", "-v", "error", "-show_streams", "-of", "json", str(output),
+                ]))["streams"]
+                video, sound = streams
+                self.assertEqual((video["codec_name"], video["width"], video["height"]),
+                                 ("cinepak", 320, 240))
+                self.assertEqual(video["r_frame_rate"], f"{fps}/1")
+                self.assertEqual(int(video["nb_frames"]), fps)
+                self.assertEqual((sound["codec_name"], sound["sample_rate"], sound["channels"]),
+                                 ("pcm_s16le", "8000", 1))
+                self.assertEqual(int(sound["nb_frames"]), 8000)
+                pcm = subprocess.check_output([
+                    "ffmpeg", "-nostdin", "-v", "error", "-i", str(output),
+                    "-map", "0:a:0", "-f", "s16le", "-",
+                ])
+                self.assertEqual(len(pcm), 16000)
+                self.assertEqual(any(pcm[:6400]), with_audio)
+                self.assertFalse(any(pcm[-1600:]))
+
+
+if __name__ == "__main__":
+    unittest.main()

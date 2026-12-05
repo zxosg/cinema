@@ -43,3 +43,7 @@ Use the played-sample counter validated by the Phase 4 probe as the master clock
 ## Phase 6 optimization
 
 Use direct indexed Cinepak output for the netBook. Moving the existing palette lookup into codebook reconstruction preserves the mapping and avoids walking every RGB24 pixel a second time. Reuse existing file-cache bytes before another file-server read. Keep render scheduling and the audio clock as in Phase 5 so the next device logs can compare the changes against the measured baseline. Timing actual file calls will help distinguish storage costs from decode, upload and presentation.
+
+## Phase 7 application and package
+
+Use a stock EIKON File menu and the SDK file dialog. Run the existing playback scheduler in a sibling process to keep the app scheduler responsive and isolate playback errors. Use the provisional package UID `0x0F9C2B74` and the installed SDK's resource and SIS tools through the PatiSonic Wine build route. The initial package uses the default app icon. [R5 application information files](https://waghornswood.net.nz/Auda/psion/sysdoc/adk/DevTools/Tool_Guide_aiftool.html)

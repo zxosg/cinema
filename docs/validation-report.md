@@ -304,4 +304,25 @@ All eight host tests passed. The Cinepak cases also passed under AddressSanitize
 2. Repeat with the 60-second fixtures. The 12 fps clip contains 720 frames and the 15 fps clip contains 900. Each contains 480,000 audio samples. Save `C:\CinemaPlay.txt` after every run. Record whether each flash and beep appear aligned and whether playback has noticeable gaps.
 3. Compare frames presented and dropped, maximum presentation lateness, audio samples played, and elapsed time. The new `video_read_ticks/calls` and `audio_read_ticks/calls` are cumulative file-server reads, including startup. The `*_cached_payload_bytes` fields show cache reuse. Decode timing now includes palette lookup for changed codebook entries. Upload timing now covers indexed scanline staging.
 
-**Optimized hardware measurements are pending.** The previous six logs are the baseline. The Phase 6 exit depends on sustained delivery and an observed synchronization check, with a run on representative real footage still needed in addition to the synthetic fixtures.
+**Optimized hardware measurements are recorded below.** The previous six logs are the baseline. The Phase 6 exit depends on sustained delivery and an observed synchronization check, with a run on representative real footage still needed in addition to the synthetic fixtures.
+
+### Phase 6 serial runs from E:
+
+PLPTools deployed the optimized executable to E: and verified the transferred binary against the host SHA-256. The four existing fixtures ran from E: at their intended rates. The original fixture names were restored after each run. Each report recorded `input_drive=69`, `play_status=0`, `complete=1`, and zero audio-empty observations.
+
+| Fixture | Frames presented | Dropped | Audio samples played |
+|---|---:|---:|---:|
+| 12 fps, 12 seconds | 142/144 | 2 | 96,000 |
+| 15 fps, 12 seconds | 178/180 | 2 | 96,000 |
+| 12 fps, 60 seconds | 720/720 | 0 | 480,000 |
+| 15 fps, 60 seconds | 895/900 | 5 | 480,000 |
+
+The 60-second synthetic 12 fps fixture reached full frame delivery. The 15 fps fixture still missed five presentations. These runs verified video submission and audio driver drain. PLPTools did not observe the display or speaker, so flash/beep alignment remains unverified. Reports are in `artifacts/netbook/phase6-e/`.
+
+## Phase 7 app and converter
+
+The native EIKON application, resource file and playback worker cross-built on Synology. The E32 headers match their application and executable UIDs, the app exports its factory at ordinal 1, and the SIS contains all three verified payloads. The SDK's MakeSIS produced an installer identified by the host as a Psion Series 5 Application Installer. [Build log](../artifacts/app/build.log)
+
+All nine host tests passed. The converter suite covers a silent source and a source with a short 44.1 kHz soundtrack. Both outputs are 320×240 Cinepak AVI at the requested frame rate. Each one-second fixture has exactly 8,000 mono PCM samples at 8 kHz, with silence for missing or ended audio.
+
+PLPTools transferred the SIS to `E:\Cinema.sis` and verified it by reading the file back. **Installation, EIKON controls and removal on the netBook are pending.** Prior Phase 6 device runs used the standalone player. Use the [native app checklist](native-app.md) to validate the packaged interface.

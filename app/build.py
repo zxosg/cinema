@@ -1,0 +1,70 @@
+#!/usr/bin/env python3
+"""Cross-build Cinema's EIKON application, player process and SIS package."""
+
+import io
+from pathlib import Path
+import shlex
+import struct
+import subprocess
+import tarfile
+
+
+def main():
+    directory = Path(__file__).resolve().parent
+    core = directory.parent / "src"
+    output = directory.parent / "artifacts" / "app"
+    output.mkdir(parents=True, exist_ok=True)
+    names = ("Cinema.app", "Cinema.rsc", "CinemaPlayer.exe", "Cinema.sis")
+    archive = io.BytesIO()
+    with tarfile.open(fileobj=archive, mode="w") as sources:
+        for folder, stems, suffixes in (
+            (directory, ("cinema",), (".cpp", ".def", ".hrh", ".rss", ".pkg")),
+            (directory, ("worker",), (".cpp",)),
+            (core, ("avi", "cinepak", "pcm_alaw", "playback_clock"), (".cpp", ".h")),
+            (core / "epoc", ("avi_file", "avi_playback", "indexed_display", "pcm_audio"),
+             (".cpp", ".h")),
+        ):
+            for stem in stems:
+                for suffix in suffixes:
+                    name = stem + suffix
+                    sources.add(folder / name, arcname=name)
+
+    remote = "sh -c " + shlex.quote((directory / "build-sdk.sh").read_text())
+    ssh = [
+        "ssh", "-T", "-F", "/dev/null", "-p", "2222", "-i", str(Path.home() / ".ssh/epocsdk"),
+        "-o", "BatchMode=yes", "-o", "IdentitiesOnly=yes", "-o", "StrictHostKeyChecking=yes",
+        "-o", "ConnectTimeout=5", "-o", "ClearAllForwardings=yes", "-o", "ForwardAgent=no",
+        "epocsdk@192.168.1.192", remote,
+    ]
+    log_path = output / "build.log"
+    with log_path.open("wb") as log:
+        process = subprocess.run(
+            ssh, input=archive.getvalue(), stdout=subprocess.PIPE, stderr=log, timeout=60,
+        )
+    log_path.write_bytes(log_path.read_bytes().replace(b"\r\n", b"\n"))
+    if process.returncode:
+        raise SystemExit(f"SDK build failed ({process.returncode}). See {log_path}")
+
+    with tarfile.open(fileobj=io.BytesIO(process.stdout)) as results:
+        files = {name: results.extractfile(name).read() for name in names}
+    for name, uids in (
+        ("Cinema.app", (0x10000079, 0x1000006C, 0x0F9C2B74)),
+        ("CinemaPlayer.exe", (0x1000007A, 0, 0)),
+    ):
+        data = files[name]
+        if len(data) < 124 or data[16:20] != b"EPOC" or struct.unpack_from("<3I", data) != uids:
+            raise SystemExit(f"Unexpected E32 header for {name}")
+    if b"Open AVI..." not in files["Cinema.rsc"]:
+        raise SystemExit("RSC does not contain the expected File menu")
+    package = files["Cinema.sis"]
+    if len(package) < 32 or struct.unpack_from("<I", package)[0] != 0x0F9C2B74:
+        raise SystemExit("Unexpected SIS package UID")
+    for name in names[:-1]:
+        if files[name] not in package:
+            raise SystemExit(f"SIS package does not contain {name}")
+    for name, data in files.items():
+        (output / name).write_bytes(data)
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,98 @@
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
++ export WINEPREFIX=/tmp/tmp.GJvv8eG8ye/wine WINEDEBUG=-all
++ arm-epoc-pe-cpp -I /psion/epoc_cpp_sdk/epoc32/include -I . cinema.rss
++ sed -i /^# [0-9]/d cinema.rpp
++ wine /psion/epoc_cpp_sdk/epoc32/tools/rcomp.exe -oCinema.rsc -hcinema.rsg -icinema.rss -scinema.rpp
+wine: created the configuration directory '/tmp/tmp.GJvv8eG8ye/wine'
+Could not find Wine Gecko. HTML rendering will be disabled.
+wine: configuration in L"/tmp/tmp.GJvv8eG8ye/wine" has been updated.
+
++ grep -q R_CINEMA_MENU cinema.rsg
++ compile cinema.cpp DLL
++ src=cinema.cpp
++ kind=DLL
++ arm-epoc-pe-g++ -c -nostdinc -I /psion/epoc_cpp_sdk/epoc32/include -march=armv4t -mapcs-32 -mshort-load-bytes -msoft-float -O2 -fcheck-new -fvtable-thunks -D__SYMBIAN32__ -D__PSISOFT32__ -D__GCC32__ -D__EPOC32__ -D__MARM__ -D__DLL__ -DNDEBUG cinema.cpp -o cinema.o
++ set -- /psion/epoc_cpp_sdk/epoc32/release/marm/rel/edll.o cinema.o /psion/epoc_cpp_sdk/epoc32/release/marm/rel/eikon.lib /psion/epoc_cpp_sdk/epoc32/release/marm/rel/cone.lib /psion/epoc_cpp_sdk/epoc32/release/marm/rel/apparc.lib /psion/epoc_cpp_sdk/epoc32/release/marm/rel/ws32.lib /psion/epoc_cpp_sdk/epoc32/release/marm/rel/gdi.lib /psion/epoc_cpp_sdk/epoc32/release/marm/rel/efsrv.lib /psion/epoc_cpp_sdk/epoc32/release/marm/rel/euser.lib
++ arm-epoc-pe-ld -s --dll -e _E32Dll --base-file cinema.bas -o cinema.pe /psion/epoc_cpp_sdk/epoc32/release/marm/rel/edll.o cinema.o /psion/epoc_cpp_sdk/epoc32/release/marm/rel/eikon.lib /psion/epoc_cpp_sdk/epoc32/release/marm/rel/cone.lib /psion/epoc_cpp_sdk/epoc32/release/marm/rel/apparc.lib /psion/epoc_cpp_sdk/epoc32/release/marm/rel/ws32.lib /psion/epoc_cpp_sdk/epoc32/release/marm/rel/gdi.lib /psion/epoc_cpp_sdk/epoc32/release/marm/rel/efsrv.lib /psion/epoc_cpp_sdk/epoc32/release/marm/rel/euser.lib
++ arm-epoc-pe-dlltool --as=arm-epoc-pe-as --def cinema.def --dllname Cinema[0f9c2b74].app --base-file cinema.bas --output-exp cinema.exp /psion/epoc_cpp_sdk/epoc32/release/marm/rel/edll.o cinema.o /psion/epoc_cpp_sdk/epoc32/release/marm/rel/eikon.lib /psion/epoc_cpp_sdk/epoc32/release/marm/rel/cone.lib /psion/epoc_cpp_sdk/epoc32/release/marm/rel/apparc.lib /psion/epoc_cpp_sdk/epoc32/release/marm/rel/ws32.lib /psion/epoc_cpp_sdk/epoc32/release/marm/rel/gdi.lib /psion/epoc_cpp_sdk/epoc32/release/marm/rel/efsrv.lib /psion/epoc_cpp_sdk/epoc32/release/marm/rel/euser.lib
++ arm-epoc-pe-ld -s --dll -e _E32Dll -o cinema.pe cinema.exp /psion/epoc_cpp_sdk/epoc32/release/marm/rel/edll.o cinema.o /psion/epoc_cpp_sdk/epoc32/release/marm/rel/eikon.lib /psion/epoc_cpp_sdk/epoc32/release/marm/rel/cone.lib /psion/epoc_cpp_sdk/epoc32/release/marm/rel/apparc.lib /psion/epoc_cpp_sdk/epoc32/release/marm/rel/ws32.lib /psion/epoc_cpp_sdk/epoc32/release/marm/rel/gdi.lib /psion/epoc_cpp_sdk/epoc32/release/marm/rel/efsrv.lib /psion/epoc_cpp_sdk/epoc32/release/marm/rel/euser.lib
++ arm-epoc-pe-objdump -p cinema.pe
++ sed -n /Ordinal Base/,+13p
+Ordinal Base 			1
+Number in:
+	Export Address Table 		1
+	[Name Pointer/Ordinal] Table	0
+Table Addresses
+	Export Address Table 		00003040
+	Name Pointer Table 		00003044
+	Ordinal Table 			00003044
+
+Export Address Table -- Ordinal Base 1
+	[   0] +base[   1] 1098 Export RVA
+
+[Ordinal/Name Pointer] Table
+
++ petran cinema.pe Cinema.app -nocall -uid1 0x10000079 -uid2 0x1000006c -uid3 0x0f9c2b74
+
+PETRAN - PE file preprocessor V01.00 (Build 175)
+Copyright (c) 1996-2001 Symbian Ltd.
+
++ compile worker.cpp EXE
++ src=worker.cpp
++ kind=EXE
++ arm-epoc-pe-g++ -c -nostdinc -I /psion/epoc_cpp_sdk/epoc32/include -march=armv4t -mapcs-32 -mshort-load-bytes -msoft-float -O2 -fcheck-new -fvtable-thunks -D__SYMBIAN32__ -D__PSISOFT32__ -D__GCC32__ -D__EPOC32__ -D__MARM__ -D__EXE__ -DNDEBUG worker.cpp -o worker.o
++ compile avi.cpp EXE
++ src=avi.cpp
++ kind=EXE
++ arm-epoc-pe-g++ -c -nostdinc -I /psion/epoc_cpp_sdk/epoc32/include -march=armv4t -mapcs-32 -mshort-load-bytes -msoft-float -O2 -fcheck-new -fvtable-thunks -D__SYMBIAN32__ -D__PSISOFT32__ -D__GCC32__ -D__EPOC32__ -D__MARM__ -D__EXE__ -DNDEBUG avi.cpp -o avi.o
++ compile cinepak.cpp EXE
++ src=cinepak.cpp
++ kind=EXE
++ arm-epoc-pe-g++ -c -nostdinc -I /psion/epoc_cpp_sdk/epoc32/include -march=armv4t -mapcs-32 -mshort-load-bytes -msoft-float -O2 -fcheck-new -fvtable-thunks -D__SYMBIAN32__ -D__PSISOFT32__ -D__GCC32__ -D__EPOC32__ -D__MARM__ -D__EXE__ -DNDEBUG cinepak.cpp -o cinepak.o
++ compile pcm_alaw.cpp EXE
++ src=pcm_alaw.cpp
++ kind=EXE
++ arm-epoc-pe-g++ -c -nostdinc -I /psion/epoc_cpp_sdk/epoc32/include -march=armv4t -mapcs-32 -mshort-load-bytes -msoft-float -O2 -fcheck-new -fvtable-thunks -D__SYMBIAN32__ -D__PSISOFT32__ -D__GCC32__ -D__EPOC32__ -D__MARM__ -D__EXE__ -DNDEBUG pcm_alaw.cpp -o pcm_alaw.o
++ compile playback_clock.cpp EXE
++ src=playback_clock.cpp
++ kind=EXE
++ arm-epoc-pe-g++ -c -nostdinc -I /psion/epoc_cpp_sdk/epoc32/include -march=armv4t -mapcs-32 -mshort-load-bytes -msoft-float -O2 -fcheck-new -fvtable-thunks -D__SYMBIAN32__ -D__PSISOFT32__ -D__GCC32__ -D__EPOC32__ -D__MARM__ -D__EXE__ -DNDEBUG playback_clock.cpp -o playback_clock.o
++ compile avi_file.cpp EXE
++ src=avi_file.cpp
++ kind=EXE
++ arm-epoc-pe-g++ -c -nostdinc -I /psion/epoc_cpp_sdk/epoc32/include -march=armv4t -mapcs-32 -mshort-load-bytes -msoft-float -O2 -fcheck-new -fvtable-thunks -D__SYMBIAN32__ -D__PSISOFT32__ -D__GCC32__ -D__EPOC32__ -D__MARM__ -D__EXE__ -DNDEBUG avi_file.cpp -o avi_file.o
++ compile avi_playback.cpp EXE
++ src=avi_playback.cpp
++ kind=EXE
++ arm-epoc-pe-g++ -c -nostdinc -I /psion/epoc_cpp_sdk/epoc32/include -march=armv4t -mapcs-32 -mshort-load-bytes -msoft-float -O2 -fcheck-new -fvtable-thunks -D__SYMBIAN32__ -D__PSISOFT32__ -D__GCC32__ -D__EPOC32__ -D__MARM__ -D__EXE__ -DNDEBUG avi_playback.cpp -o avi_playback.o
++ compile indexed_display.cpp EXE
++ src=indexed_display.cpp
++ kind=EXE
++ arm-epoc-pe-g++ -c -nostdinc -I /psion/epoc_cpp_sdk/epoc32/include -march=armv4t -mapcs-32 -mshort-load-bytes -msoft-float -O2 -fcheck-new -fvtable-thunks -D__SYMBIAN32__ -D__PSISOFT32__ -D__GCC32__ -D__EPOC32__ -D__MARM__ -D__EXE__ -DNDEBUG indexed_display.cpp -o indexed_display.o
++ compile pcm_audio.cpp EXE
++ src=pcm_audio.cpp
++ kind=EXE
++ arm-epoc-pe-g++ -c -nostdinc -I /psion/epoc_cpp_sdk/epoc32/include -march=armv4t -mapcs-32 -mshort-load-bytes -msoft-float -O2 -fcheck-new -fvtable-thunks -D__SYMBIAN32__ -D__PSISOFT32__ -D__GCC32__ -D__EPOC32__ -D__MARM__ -D__EXE__ -DNDEBUG pcm_audio.cpp -o pcm_audio.o
++ link_image _E32Startup /psion/epoc_cpp_sdk/epoc32/release/marm/rel/eexe.o worker.o avi.o cinepak.o pcm_alaw.o playback_clock.o avi_file.o avi_playback.o indexed_display.o pcm_audio.o /psion/epoc_cpp_sdk/epoc32/release/marm/rel/ws32.lib /psion/epoc_cpp_sdk/epoc32/release/marm/rel/fbscli.lib /psion/epoc_cpp_sdk/epoc32/release/marm/rel/gdi.lib /psion/epoc_cpp_sdk/epoc32/release/marm/rel/efsrv.lib /psion/epoc_cpp_sdk/epoc32/release/marm/rel/euser.lib
++ entry=_E32Startup
++ shift
++ arm-epoc-pe-ld -s -e _E32Startup --base-file image.bas -o image.pe /psion/epoc_cpp_sdk/epoc32/release/marm/rel/eexe.o worker.o avi.o cinepak.o pcm_alaw.o playback_clock.o avi_file.o avi_playback.o indexed_display.o pcm_audio.o /psion/epoc_cpp_sdk/epoc32/release/marm/rel/ws32.lib /psion/epoc_cpp_sdk/epoc32/release/marm/rel/fbscli.lib /psion/epoc_cpp_sdk/epoc32/release/marm/rel/gdi.lib /psion/epoc_cpp_sdk/epoc32/release/marm/rel/efsrv.lib /psion/epoc_cpp_sdk/epoc32/release/marm/rel/euser.lib
++ arm-epoc-pe-dlltool --as=arm-epoc-pe-as --output-exp image.exp --base-file image.bas /psion/epoc_cpp_sdk/epoc32/release/marm/rel/eexe.o worker.o avi.o cinepak.o pcm_alaw.o playback_clock.o avi_file.o avi_playback.o indexed_display.o pcm_audio.o /psion/epoc_cpp_sdk/epoc32/release/marm/rel/ws32.lib /psion/epoc_cpp_sdk/epoc32/release/marm/rel/fbscli.lib /psion/epoc_cpp_sdk/epoc32/release/marm/rel/gdi.lib /psion/epoc_cpp_sdk/epoc32/release/marm/rel/efsrv.lib /psion/epoc_cpp_sdk/epoc32/release/marm/rel/euser.lib
++ arm-epoc-pe-ld -s -e _E32Startup -o image.pe image.exp /psion/epoc_cpp_sdk/epoc32/release/marm/rel/eexe.o worker.o avi.o cinepak.o pcm_alaw.o playback_clock.o avi_file.o avi_playback.o indexed_display.o pcm_audio.o /psion/epoc_cpp_sdk/epoc32/release/marm/rel/ws32.lib /psion/epoc_cpp_sdk/epoc32/release/marm/rel/fbscli.lib /psion/epoc_cpp_sdk/epoc32/release/marm/rel/gdi.lib /psion/epoc_cpp_sdk/epoc32/release/marm/rel/efsrv.lib /psion/epoc_cpp_sdk/epoc32/release/marm/rel/euser.lib
++ petran image.pe CinemaPlayer.exe -nocall -uid1 0x1000007a -uid2 0 -uid3 0
+
+PETRAN - PE file preprocessor V01.00 (Build 175)
+Copyright (c) 1996-2001 Symbian Ltd.
+
++ wine /psion/epoc_cpp_sdk/epoc32/tools/makesis.exe cinema.pkg Cinema.sis
+Psion Software PLC 1997
+Version 1.0
+MakeSIS, a utility for creating Software Installation files
+
+Generating Cinema.sis from cinema.pkg
+
++ wineserver -w
++ tar -cf - Cinema.app Cinema.rsc CinemaPlayer.exe Cinema.sis
++ rm -rf /tmp/tmp.GJvv8eG8ye
