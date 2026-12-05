@@ -7,6 +7,7 @@
 #include <eikcmbut.h>
 #include "avi_file.h"
 #include "view_options.h"
+#include "trace.h"
 #include <eikon.rsg>
 
 #include "cinema.hrh"
@@ -20,8 +21,8 @@ _LIT(KAviExtension, ".avi");
 class CPlayerProcess : public CActive
 {
 public:
-    explicit CPlayerProcess(CEikonEnv& aEnv)
-        : CActive(EPriorityStandard), iEnv(aEnv)
+    CPlayerProcess(CEikonEnv& aEnv, RFile& aTrace)
+        : CActive(EPriorityStandard), iEnv(aEnv), iTrace(aTrace)
     {
         CActiveScheduler::Add(this);
     }
@@ -33,13 +34,16 @@ public:
         if (IsActive())
             User::Leave(KErrInUse);
         TFileName image;
+        Trace(iTrace, _L8("resolve_worker"));
         Dll::FileName(image);
         TParse path;
         User::LeaveIfError(path.Set(KWorker, &image, 0));
+        Trace(iTrace, _L8("create_worker"));
         User::LeaveIfError(iProcess.Create(path.FullName(), aInput));
         iProcess.Logon(iStatus);
         SetActive();
         iProcess.Resume();
+        Trace(iTrace, _L8("worker_resumed"));
     }
 
     void Stop()
@@ -58,6 +62,8 @@ private:
     {
         const TInt result = iStatus.Int();
         const TExitType exit = iProcess.ExitType();
+        Trace(iTrace, _L8("worker_exit_type"), exit);
+        Trace(iTrace, _L8("worker_status"), result);
         Stop();
         if (exit == EExitPanic || result != KErrNone)
         {
@@ -74,6 +80,7 @@ private:
 
     CEikonEnv& iEnv;
     RProcess iProcess;
+    RFile& iTrace;
 };
 
 class CCinemaView : public CCoeControl, public MCoeControlObserver
@@ -123,7 +130,7 @@ public:
         iSound.Zero();
         iSound.AppendNum(static_cast<TUint>(aFormat.audioBits));
         iSound.Append(_L("-bit PCM  |  8 kHz mono"));
-        DrawNow();
+        DrawDeferred();
     }
 
 private:
@@ -169,10 +176,12 @@ public:
     void ConstructL()
     {
         BaseConstructL();
+        iTrace.Replace(iEikonEnv->FsSession(), _L("C:\\CinemaUi.txt"), EFileWrite);
+        Trace(iTrace, _L8("ui_version"), 201);
         User::LeaveIfError(iOptions.CreateGlobal(cinema::KViewOptions, 4096, 4096));
         Options().iZoom = cinema::ENative;
         Options().iVolume = 100;
-        iProcess = new(ELeave) CPlayerProcess(*iEikonEnv);
+        iProcess = new(ELeave) CPlayerProcess(*iEikonEnv, iTrace);
         iView = new(ELeave) CCinemaView(*this);
         iView->ConstructL(ClientRect());
     }
@@ -182,6 +191,7 @@ public:
         delete iProcess;
         delete iView;
         iOptions.Close();
+        iTrace.Close();
     }
 
 private:
@@ -241,8 +251,15 @@ private:
         if (!input.Length())
             input.Copy(_L("C:\\"));
         CEikFileOpenDialog* dialog = new(ELeave) CEikFileOpenDialog(&input);
+        Trace(iTrace, _L8("file_picker"));
         if (dialog->ExecuteLD(R_EIK_DIALOG_FILE_OPEN))
-            OpenFileL(input);
+        {
+            Trace(iTrace, _L8("file_selected"));
+            TRAPD(error, OpenFileL(input));
+            Trace(iTrace, _L8("open_status"), error);
+            if (error != KErrNone)
+                iEikonEnv->HandleError(error);
+        }
     }
 
     TBool ProcessCommandParametersL(TApaCommand aCommand, TFileName& aPath, const TDesC8& aTail)
@@ -264,6 +281,7 @@ private:
             iEikonEnv->InfoMsg(_L("Choose an AVI file"));
             return;
         }
+        Trace(iTrace, _L8("open_input"));
         RFile file;
         User::LeaveIfError(file.Open(iEikonEnv->FsSession(), aPath, EFileRead | EFileShareReadersOnly));
         CleanupClosePushL(file);
@@ -274,7 +292,9 @@ private:
         CleanupStack::PushL(TCleanupItem(DeleteSource, source));
         source->SetSize(length);
         cinema::AviReader reader;
+        Trace(iTrace, _L8("inspect_input"));
         const cinema::AviResult result = reader.Open(*source);
+        Trace(iTrace, _L8("inspect_result"), result);
         CleanupStack::PopAndDestroy(2); // source, file
         if (result != cinema::AviOk)
         {
@@ -284,7 +304,9 @@ private:
         iProcess->Stop();
         iInput.Copy(aPath);
         iLastFolder.Copy(selected.DriveAndPath());
+        Trace(iTrace, _L8("display_metadata"));
         iView->SetClip(selected.NameAndExt(), reader.Format());
+        Trace(iTrace, _L8("metadata_ready"));
         Start();
     }
 
@@ -296,6 +318,7 @@ private:
     void Start()
     {
         TRAPD(error, iProcess->StartL(iInput));
+        Trace(iTrace, _L8("start_status"), error);
         if (error != KErrNone)
         {
             TBuf<64> message;
@@ -308,6 +331,7 @@ private:
     CPlayerProcess* iProcess;
     CCinemaView* iView;
     RChunk iOptions;
+    RFile iTrace;
     TFileName iLastFolder, iInput;
 };
 

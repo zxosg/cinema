@@ -20,6 +20,7 @@ def main():
         for folder, stems, suffixes in (
             (directory, ("cinema",), (".cpp", ".def", ".hrh", ".rss", ".pkg")),
             (directory, ("worker",), (".cpp",)),
+            (directory, ("trace",), (".h",)),
             (directory, ("recognizer",), (".cpp", ".def", ".pkg")),
             (core, ("avi", "cinepak", "pcm_alaw", "playback_clock"), (".cpp", ".h")),
             (core / "epoc", ("view_options",), (".h",)),

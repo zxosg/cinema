@@ -344,3 +344,7 @@ The user confirmed that the flashes and beeps appeared aligned near the beginnin
 The native app and optional AVI recognizer cross-built on Synology. The build verified the E32 UIDs, the File menu resource and the exact binary payloads of both SIS packages. The PCM host test covers mute, 50% gain, an invalid gain, and compatibility at the original 100% setting.
 
 Device checks for this update are pending. First install the controls update and test file information, buttons, dragging, all four zooms, tap-to-exit at full display, volume and Stop. Start at 1:1 when comparing frame delivery to the earlier benchmark. Window Server scaling costs at half and double size are unmeasured. Install the recognizer after checking the app, then open a known-good fixture directly from System. Also verify that an AVI with another codec is left available to its ordinary handler. Test Add/Remove for the recognizer independently.
+
+### Cinema 0.2.0 silent exit
+
+Opening a fixture through the 0.2.0 GUI closed the app without displaying video or a visible error. The 0.2.1 diagnostic build flushes GUI checkpoints to `C:\CinemaUi.txt` and worker checkpoints to `C:\CinemaWorker.txt`. It defers metadata redraws and records file-open leaves and process exit status. These changes do not establish the cause. The last GUI stage and any worker log are needed from a rerun.
