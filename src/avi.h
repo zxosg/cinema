@@ -22,7 +22,7 @@ enum AviKind { AviVideo, AviAudio };
 
 struct AviFormat
 {
-    AviOffset width, height, videoRate, videoScale, videoStart;
+    AviOffset width, height, videoRate, videoScale, videoStart, videoLength;
     AviOffset audioRate, audioBlockAlign, audioBits;
     AviOffset audioStreamRate, audioScale, audioStart;
 };

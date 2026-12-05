@@ -13,10 +13,12 @@ RESOURCE HOTKEYS r_cinema_hotkeys
     {
         HOTKEY { command = ECinemaOpen; key = 'o'; },
         HOTKEY { command = ECinemaPlay; key = 'p'; },
-        HOTKEY { command = ECinemaMute; key = 'm'; },
+        HOTKEY { command = ECinemaMute; key = 'u'; },
+        HOTKEY { command = ECinemaZoomIn; key = 'm'; },
         HOTKEY { command = ECinemaStop; key = 's'; },
         HOTKEY { command = EEikCmdExit; key = 'e'; }
     };
+    shift_control = { HOTKEY { command = ECinemaZoomOut; key = 'm'; } };
 }
 
 RESOURCE MENU_BAR r_cinema_menu

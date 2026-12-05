@@ -42,9 +42,9 @@ public:
 CIndexedDisplay::CIndexedDisplay(const TSize& aSize)
     : CActive(EPriorityLow), iGroup(0), iWindow(0), iBorderWindow(0), iScreen(0), iGc(0), iBitmap(0), iRow(0),
       iColumns(0), iRows(0), iRowBytes(0), iDirectDoubleUploads(0), iPartialPresents(0), iUnchangedPresents(0),
-      iSize(aSize), iOrigin(0, 0), iVerifiedLcd(0),
+      iSize(aSize), iOrigin(0, 0), iPanelAnchor(0, 0), iVerifiedLcd(0),
       iDirectLcdFrames(0), iLcdVerificationFailures(0), iZoom(0),
-      iAppliedZoom(ENative), iPreviousZoom(ENative), iDragging(EFalse), iConnected(EFalse), iGroupOpen(EFalse), iWindowOpen(EFalse),
+      iAppliedZoom(ENative), iPreviousZoom(ENative), iDragging(EFalse), iDocked(EFalse), iConnected(EFalse), iGroupOpen(EFalse), iWindowOpen(EFalse),
       iBorderWindowOpen(EFalse), iBlackBorders(EFalse), iBordersVisible(EFalse),
       iHasFrame(EFalse), iNeedsFullPresent(ETrue), iVideoVisible(ETrue)
 {
@@ -354,6 +354,8 @@ TInt CIndexedDisplay::ApplyZoom()
     if (mode == EFull || mode == EFastFull)
         iOrigin = TPoint((iScreenSize.iWidth - size.iWidth) / 2,
                          (iScreenSize.iHeight - size.iHeight) / 2);
+    else if (iDocked)
+        DockOrigin();
     else if (iAppliedZoom == EFull || iAppliedZoom == EFastFull || iAppliedZoom == EDouble)
         iOrigin = TPoint(Min(KControlPanelWidth + 8, iScreenSize.iWidth - size.iWidth), 8);
     ClampOrigin();
@@ -402,7 +404,7 @@ void CIndexedDisplay::RunL()
             if (iAppliedZoom == EFull || iAppliedZoom == EFastFull || (iAppliedZoom == EDouble &&
                 iDrawSize == iScreenSize))
                 *iZoom = iPreviousZoom;
-            else
+            else if (!iDocked)
             {
                 iDragging = ETrue;
                 iPointerDown = pointer.iParentPosition;
@@ -426,6 +428,27 @@ void CIndexedDisplay::RunL()
 void CIndexedDisplay::DoCancel()
 {
     iWs.EventReadyCancel();
+}
+
+void CIndexedDisplay::DockOrigin()
+{
+    iOrigin = TPoint(iPanelAnchor.iX, iPanelAnchor.iY - iDrawSize.iHeight);
+}
+
+void CIndexedDisplay::SetPanelAnchor(TUint aAnchor)
+{
+    const TPoint anchor(aAnchor & 0xffff, aAnchor >> 16);
+    if (iDocked && anchor == iPanelAnchor)
+        return;
+
+    iDocked = ETrue;
+    iPanelAnchor = anchor;
+    if (iAppliedZoom == EFull || iAppliedZoom == EFastFull)
+        return;
+    DockOrigin();
+    ClampOrigin();
+    iWindow->SetPosition(iOrigin);
+    iWs.Flush();
 }
 
 void CIndexedDisplay::UpdateBlackBorders()

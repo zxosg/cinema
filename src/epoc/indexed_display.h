@@ -5,7 +5,7 @@
 
 namespace cinema
 {
-enum { KControlPanelWidth = 250 };
+enum { KControlPanelWidth = 320 };
 enum TZoom { EHalf, ENative, EDouble, EFull, EFastFull };
 struct TViewOptions
 {
@@ -18,6 +18,10 @@ struct TViewOptions
     volatile TUint iVisibilityRequest;
     volatile TUint iVisibilityApplied;
     volatile TInt iBlackBorders;
+    // The aligned anchor word holds the panel x in the lower half and y in the upper half.
+    volatile TUint iPanelAnchor;
+    volatile TUint iPlayedSeconds;
+    volatile TInt iPaused;
 };
 class CWritableIndexedBitmap;
 
@@ -41,6 +45,7 @@ public:
     TInt Present();
     void SetVideoVisible(TBool aVisible);
     void SetBlackBorders(TBool aEnabled);
+    void SetPanelAnchor(TUint aAnchor);
     TBool HasFocusGroup(TInt aGroup);
     TInt PresentFastIndexed(const TUint8* aData, TUint aBytes, TUint aStride,
                             TViewOptions& aOptions);
@@ -65,6 +70,7 @@ private:
     TInt ApplyZoom();
     TBool UploadDoubleDirect(const TUint8* aData, TUint aStride);
     void ClampOrigin();
+    void DockOrigin();
     void UpdateBlackBorders();
     TBool CanWriteLcd(const TViewOptions& aOptions);
     TBool VerifyLcd(const TUint8* aBase, const TUint8* aData, TUint aStride) const;
@@ -84,14 +90,14 @@ private:
     TInt iRowBytes;
     TUint iDirectDoubleUploads, iPartialPresents, iUnchangedPresents;
     TSize iSize;
-    TPoint iOrigin;
+    TPoint iOrigin, iPanelAnchor;
     TSize iScreenSize, iDrawSize;
     const TUint8* iVerifiedLcd;
     TUint iDirectLcdFrames, iLcdVerificationFailures;
     TPoint iPointerDown, iDragStart;
     volatile TInt* iZoom;
     TInt iAppliedZoom, iPreviousZoom;
-    TBool iDragging;
+    TBool iDragging, iDocked;
     TUint8 iPaletteIndex[PaletteEntries];
     TBool iConnected;
     TBool iGroupOpen;

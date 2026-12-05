@@ -363,6 +363,7 @@ private:
         }
         iFocusHidden = unfocused;
         const TBool hidden = unfocused || (request & 1);
+        iDisplay->SetPanelAnchor(iOptions->iPanelAnchor);
         iDisplay->SetVideoVisible(!hidden);
         iDisplay->SetBlackBorders(iOptions->iBlackBorders);
         iOptions->iVisibilityApplied = request;
@@ -382,14 +383,18 @@ private:
             if (iAudioDrained)
                 iDrainTick += now - iPauseTick;
             iPaused = EFalse;
+            iOptions->iPaused = EFalse;
         }
         if (!pause && !iAudioPending && !iAudioEnd)
             FeedAudioL();
 
         TUint samples = ClockL();
+        if (iOptions)
+            iOptions->iPlayedSeconds = samples / 8000;
         if (pause && !iAudioPending && iStats.iAudioPlayed == iStats.iAudioAccepted)
         {
             iPaused = ETrue;
+            iOptions->iPaused = ETrue;
             iPauseTick = User::TickCount();
             ++iStats.iPauseCount;
             return;

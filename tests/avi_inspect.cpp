@@ -49,7 +49,7 @@ int main(int argc, char** argv)
     std::cout << format.width << ' ' << format.height << ' '
               << format.videoRate << ' ' << format.videoScale << ' '
               << format.audioRate << ' ' << format.audioBits << ' '
-              << format.audioBlockAlign << '\n';
+              << format.audioBlockAlign << ' ' << format.videoLength << '\n';
     AviPacket packet;
     while ((result = reader.Next(packet)) == AviOk)
         std::cout << (packet.kind == AviVideo ? 'v' : 'a') << ' '

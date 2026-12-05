@@ -1,0 +1,51 @@
+# Cinema layout proposal
+
+[Wireframe](ui-layout-sketch.png) shown at 1:1 video zoom on a 640×480
+netBook. The playlist is open in the sketch. It would start closed.
+
+## Screenshot review
+
+The screenshot downloaded from the reconnected netBook shows the small
+video canvas to the right of the Cinema panel. The panel already uses a
+compact font and shows a percentage in its title strip. The second row
+is dedicated to volume buttons, clip properties span two rows, and the
+panel shows neither elapsed time nor zoom. PatiSonic's earlier screenshot
+shows the aligned time and volume fields used as a reference here.
+Static screenshots do not establish keyboard, drag, playback or contrast
+behavior on the LCD.
+
+## Proposed behavior
+
+- Keep the 6-point Arial body text and 8-point bold title. Use a roughly
+  320-pixel-wide panel so standard AVI properties fit in one row. Show the
+  filename on its own row and the playback state and zoom in the title.
+- Keep one playback row with Open, Play/Pause/Resume, Stop and Zoom. Make
+  the volume meter adjustable by tapping, and show its percentage. Keep
+  mute in the Audio menu and reassign its existing Ctrl+M shortcut to Ctrl+U.
+- Show a read-only progress bar with elapsed and total time. Use the
+  worker's audio sample position for elapsed time so it freezes on pause.
+  Use validated AVI timing for total time and show an unknown total when
+  duration cannot be determined. Consider seeking separately.
+- Drag the title bar to move the panel and canvas together. Snap the
+  canvas to the panel's upper-left edge and clamp their combined windowed
+  footprint to the EIKON work area. Start at 0.5:1. Keep larger zooms when
+  the pair fits, and leave standard and fast full screen in the Zoom menu.
+- Ctrl+M zooms in and Ctrl+Shift+M zooms out. Space and Enter pause/resume,
+  and Esc stops in the player. Dialogs and the playlist retain their
+  usual Enter and Esc handling.
+- Open the PatiSonic-style playlist as a separate optional pane. Show the
+  selected clip and provide Add, Remove, Prev and Next there. Double-tap or
+  Enter launches the selected clip. Advance on natural completion, and
+  preserve list order, selection and the last folder between sessions.
+
+## Implementation order
+
+1. Build the compact panel, linked window positioning, and keyboard
+   shortcuts on a UI branch. Verify clipping and drag bounds at 0.5:1 and
+   1:1, and retain foreground, menu and full-screen handoffs.
+2. Publish the playback position and state from the worker over the
+   existing shared chunk. Refresh the time and progress fields at a
+   modest UI rate. Add the volume meter and verify EPOC driver readback.
+3. Build the optional playlist, then exercise file opening, queue advance,
+   keyboard focus, pause and Stop, switching apps and suspend/resume on the
+   netBook. Re-run the sustained 12/15 fps fixtures with the UI changes.

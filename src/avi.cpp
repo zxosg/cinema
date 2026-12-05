@@ -224,6 +224,7 @@ AviResult AviReader::ReadStream(AviOffset position, AviOffset limit, int index)
         format_.videoScale = scale;
         format_.videoRate = streamRate;
         format_.videoStart = start;
+        format_.videoLength = Le32(stream + 32);
         video_ = index;
     }
     else if (type == FourCC("auds"))

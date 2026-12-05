@@ -4,7 +4,8 @@
 enum TCinemaCommand
 {
     ECinemaOpen = 0x6000, ECinemaStop, ECinemaPlay, ECinemaCycleZoom,
-    ECinemaHalf, ECinemaNative, ECinemaDouble, ECinemaFull, ECinemaVolumeDown, ECinemaVolumeUp, ECinemaMute, ECinemaFastFull, ECinemaBlackBorders
+    ECinemaHalf, ECinemaNative, ECinemaDouble, ECinemaFull, ECinemaVolumeDown, ECinemaVolumeUp, ECinemaMute, ECinemaFastFull, ECinemaBlackBorders,
+    ECinemaZoomIn, ECinemaZoomOut, ECinemaVolumeBase = 0x6100
 };
 
 #endif

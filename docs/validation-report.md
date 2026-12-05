@@ -615,3 +615,25 @@ window behind the video, with no additional framebuffer writes.
 The 0.3.2 ARM build and all 11 host tests passed. PLPTools verified
 `C:\Cinema-0.3.2.sis` byte for byte. The border appearance and Window
 Server handoff checks remain to be confirmed on-device.
+
+## Cinema 0.3.3 linked windows and playback indicators
+
+The pre-change screenshot from C: shows the player canvas beside the
+controls and a second button row for volume. See [the approved wireframe
+and plan](ui-plan.md). The 0.3.3 build implements the player panel,
+docking, shortcuts, and indicators. The playlist is the next phase.
+
+1. Open a 320×240 clip. Confirm the canvas starts at 160×120 above the
+   left edge of the panel. Drag the title near all four work-area edges.
+   The canvas and panel should stay together without losing the buttons.
+2. Check Ctrl+M and Ctrl+Shift+M in both directions. Larger windowed
+   zooms are available only when the panel and canvas fit together.
+   Space and Enter toggle pause. Esc stops while the player has focus.
+   In a menu or file dialog the same keys should act on the open UI.
+3. Check that the progress indicator advances during playback, freezes
+   on pause, and resets when a clip starts. Compare the total with the
+   clip duration. Tap across the volume meter, check the displayed
+   percentage, and try mute using Ctrl+U.
+4. Verify menu dismissal, switching apps and the optional black bars in
+   full screen. Re-run the sustained 12/15 fps fixtures to check display
+   and timing with UI refreshes.
