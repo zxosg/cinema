@@ -39,9 +39,10 @@ public:
         : iFile(aFile), iStats(aStats), iVideoSource(aFile), iAudioSource(aFile),
           iDisplay(0), iOptions(0), iAudio(0), iTimer(0), iFrame(0), iPacket(0), iStride(0),
           iFrameBytes(0), iAudioOffset(0), iAudioLeft(0), iBlockAlign(0), iQueued(0),
-          iStartTick(0), iLastAdvance(0), iDrainTick(0), iError(KErrNone),
+          iStartTick(0), iLastAdvance(0), iDrainTick(0), iPauseTick(0), iError(KErrNone),
           iFormat(PcmSigned16LE), iAudioEnd(EFalse), iAudioPending(EFalse),
-          iAudioDrained(EFalse), iVideoEnd(EFalse), iStaged(EFalse), iDeferredUpload(EFalse)
+          iAudioDrained(EFalse), iVideoEnd(EFalse), iStaged(EFalse), iDeferredUpload(EFalse),
+          iPaused(EFalse), iFocusHidden(EFalse)
     {
     }
 
@@ -103,8 +104,11 @@ public:
         iPacket = static_cast<TUint8*>(User::AllocL(KMaxPacket));
         Mark(TPlaybackStats::EDisplay, aTrace, aContext);
         iOptions = aOptions;
+        iStats.iLastVolume = iOptions ? iOptions->iVolume : 100;
         iDisplay = CIndexedDisplay::NewL(TSize(format.width, format.height), 0, 0,
                                           iOptions ? &iOptions->iZoom : 0);
+        if (iOptions)
+            UpdateVideoVisibility();
         if (iDecoder.ResetIndexed(iFrame, iFrameBytes, format.width, format.height, iStride,
                                   iDisplay->PaletteIndex(), CIndexedDisplay::PaletteEntries) != CinepakOk)
             User::Leave(KErrNotSupported);
@@ -176,8 +180,16 @@ private:
         const TUint samples = length / iBlockAlign;
         if (samples > KMaxSamples - iQueued)
             User::Leave(KErrOverflow);
-        User::LeaveIfError(iAudio->Submit(iFormat, TPtrC8(iPcm, length),
-                                         iOptions ? iOptions->iVolume : 100));
+        const TUint volume = iOptions ? iOptions->iVolume : 100;
+        if (volume != iStats.iLastVolume)
+        {
+            ++iStats.iVolumeChanges;
+            iStats.iLastVolume = volume;
+        }
+        // Use a wider audible range for the volume steps. PCM scaling
+        // remains independent of the system-wide speaker volume.
+        const TUint gain = (volume * volume + 50) / 100;
+        User::LeaveIfError(iAudio->Submit(iFormat, TPtrC8(iPcm, length), gain));
         iAudioPending = ETrue;
         iQueued += samples;
     }
@@ -191,6 +203,8 @@ private:
             return;
         }
         iStats.iAudioAccepted += aSamples;
+        if (PauseRequested())
+            return;
         TRAPD(error, FeedAudioL());
         if (error != KErrNone)
             Finish(error);
@@ -327,17 +341,56 @@ private:
         iDecoder.ClearDamage();
     }
 
+    TBool PauseRequested() const
+    {
+        return iOptions && iOptions->iPauseRequested;
+    }
+
+    TBool UpdateVideoVisibility()
+    {
+        if (!iOptions)
+            return EFalse;
+
+        const TUint request = iOptions->iVisibilityRequest;
+        const TBool unfocused = !iDisplay->HasFocusGroup(iOptions->iForegroundGroup);
+        if (unfocused && !iFocusHidden)
+        {
+            ++iStats.iFocusHides;
+            if (iOptions->iZoom == EFastFull)
+                iOptions->iZoom = ENative;
+        }
+        iFocusHidden = unfocused;
+        const TBool hidden = unfocused || (request & 1);
+        iDisplay->SetVideoVisible(!hidden);
+        iOptions->iVisibilityApplied = request;
+        return hidden;
+    }
+
     void PumpL()
     {
-        TBool hidden = EFalse;
-        if (iOptions)
+        const TBool hidden = UpdateVideoVisibility();
+        const TBool pause = PauseRequested();
+        if (iPaused)
         {
-            const TUint request = iOptions->iVisibilityRequest;
-            hidden = request & 1;
-            iDisplay->SetVideoVisible(!hidden);
-            iOptions->iVisibilityApplied = request;
+            if (pause)
+                return;
+            const TUint now = User::TickCount();
+            iLastAdvance = now;
+            if (iAudioDrained)
+                iDrainTick += now - iPauseTick;
+            iPaused = EFalse;
         }
+        if (!pause && !iAudioPending && !iAudioEnd)
+            FeedAudioL();
+
         TUint samples = ClockL();
+        if (pause && !iAudioPending && iStats.iAudioPlayed == iStats.iAudioAccepted)
+        {
+            iPaused = ETrue;
+            iPauseTick = User::TickCount();
+            ++iStats.iPauseCount;
+            return;
+        }
         if (!iAudioEnd && iStats.iAudioAccepted && samples == iStats.iAudioAccepted)
             ++iStats.iAudioEmptyObservations;
 
@@ -373,7 +426,7 @@ private:
             return;
         if (decision == PlaybackClock::Drop)
             ++iStats.iFramesDropped;
-        else if (hidden)
+        else if (hidden || UpdateVideoVisibility())
             ++iStats.iFramesHidden;
         else
         {
@@ -419,10 +472,11 @@ private:
     TUint iStride, iFrameBytes;
     AviOffset iAudioOffset, iAudioLeft;
     TUint iBlockAlign, iQueued;
-    TUint iStartTick, iLastAdvance, iDrainTick;
+    TUint iStartTick, iLastAdvance, iDrainTick, iPauseTick;
     TInt iError;
     PcmFormat iFormat;
     TBool iAudioEnd, iAudioPending, iAudioDrained, iVideoEnd, iStaged, iDeferredUpload;
+    TBool iPaused, iFocusHidden;
 };
 }
 

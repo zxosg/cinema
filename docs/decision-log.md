@@ -66,3 +66,15 @@ video hidden until a zoom is explicitly selected so a submenu or dialog
 cannot race the worker's next frame. Continue audio and skip presentation
 while hidden. Hide and release the worker window on exit, then repaint the
 app view from the UI process.
+
+## Cinema 0.3.0 focus and playback controls
+
+Hiding the video window on focus loss applies to both Window Server and
+direct LCD presentation. Background audio continues, and regaining focus
+after fast full screen returns to 1:1. The stock R5 A-law API has no
+stream pause operation. Pause stops submitting new buffers and waits for
+queued samples to play. The audio-derived playback clock and stream cursors
+stay at that point until Play/Pause is pressed again. Volume remains local
+to Cinema, with a quadratic gain curve so the low settings are easier to
+distinguish. Menu commands and keyboard shortcuts remain available with
+the playback window filling the display.

@@ -50,3 +50,12 @@ menu closes and Cinema has focus. Fast full screen resumes at 1:1 unless you
 explicitly select the fast mode again.
 `C:\CinemaWorker.txt` reports `direct_lcd_frames` and
 `lcd_verification_failures` after the playback run.
+
+## Cinema 0.3.0 playback controls
+
+- **Play/Pause** or **Ctrl+P** starts, pauses or resumes playback. Pause takes
+  effect after buffered audio finishes playing.
+- **Audio → Volume down / Volume up** adjusts Cinema's volume. **Mute/Unmute**
+  or **Ctrl+M** toggles silence and restores the previous volume.
+- Switching apps hides Cinema's video window. Audio keeps playing. Switching
+  back from fast full screen restores the picture at 1:1.

@@ -553,3 +553,31 @@ The user observed that the beep and blink were in sync during the
 five-minute run on the original netBook. This was an on-device visual and
 audible check. Stop, task switching, and suspend/resume still need
 dedicated checks for the 0.2.9 baseline.
+
+## Cinema 0.3.0 focus, pause and volume checks
+
+The user confirmed that 0.2.9 menu show/hide and Play/Stop worked. Switching
+apps could leave video visible over other apps, the selected volume was
+inaudible as a change, and Play did not pause playback. Suspend/resume
+was not tested.
+
+1. With the 60-second clip playing, switch to another application from
+   both 1:1 and fast full screen. Confirm the other application is unobstructed
+   and that Cinema's picture returns at 1:1 when switching back from fast full
+   screen. The worker log reports `focus_hides`.
+2. Pause for several seconds, then resume. Verify that sound stops after
+   queued audio drains, the picture freezes, and playback resumes from
+   that point. Repeat with Ctrl+P and test Stop while paused. The worker
+   reports `pause_count` at natural completion.
+3. Test volume on a clip with audible sound. Compare full volume, a few
+   downward steps, mute and unmute. The UI logs `volume_requested`. The
+   worker reports `volume_changes` and `volume_final` for newly submitted
+   buffers. Repeat one volume command from the Audio menu while using
+   fast full screen.
+4. Check menu dismissal, natural completion and suspend/resume on the short
+   fixture. Re-run the 60-second 15 fps test after confirming focus behavior
+   to measure any overhead from the additional foreground checks.
+
+The Synology ER5 ARM build passed at `-O2`, all 11 host tests passed,
+and PLPTools verified `C:\Cinema-0.3.0.sis` byte for byte. The new
+controls and focus behavior remain to be confirmed on-device.

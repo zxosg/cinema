@@ -1,13 +1,13 @@
 ** WARNING: connection is not using a post-quantum key exchange algorithm.
 ** This session may be vulnerable to "store now, decrypt later" attacks.
 ** The server may need to be upgraded. See https://openssh.com/pq.html
-+ export WINEPREFIX=/tmp/tmp.goakOe9Kpl/wine WINEDEBUG=-all
++ export WINEPREFIX=/tmp/tmp.FsxAMQvIWH/wine WINEDEBUG=-all
 + arm-epoc-pe-cpp -I /psion/epoc_cpp_sdk/epoc32/include -I . cinema.rss
 + sed -i /^# [0-9]/d cinema.rpp
 + wine /psion/epoc_cpp_sdk/epoc32/tools/rcomp.exe -oCinema.rsc -hcinema.rsg -icinema.rss -scinema.rpp
-wine: created the configuration directory '/tmp/tmp.goakOe9Kpl/wine'
+wine: created the configuration directory '/tmp/tmp.FsxAMQvIWH/wine'
 Could not find Wine Gecko. HTML rendering will be disabled.
-wine: configuration in L"/tmp/tmp.goakOe9Kpl/wine" has been updated.
+wine: configuration in L"/tmp/tmp.FsxAMQvIWH/wine" has been updated.
 
 + grep -q R_CINEMA_MENU cinema.rsg
 + compile cinema.cpp DLL
@@ -123,4 +123,4 @@ Generating Cinema-AVI.sis from recognizer.pkg
 
 + wineserver -w
 + tar -cf - Cinema.app Cinema.rsc CinemaPlayer.exe Cinema.sis Cinema.rdl Cinema-AVI.sis
-+ rm -rf /tmp/tmp.goakOe9Kpl
++ rm -rf /tmp/tmp.FsxAMQvIWH

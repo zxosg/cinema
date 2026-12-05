@@ -134,7 +134,7 @@ public:
     {
         CreateWindowL();
         SetRectL(aRect);
-        const TPtrC labels[] = { _L("Open"), _L("Play"), _L("Stop"), _L("Zoom"),
+        const TPtrC labels[] = { _L("Open"), _L("Play/Pause"), _L("Stop"), _L("Zoom"),
                                 _L("Vol -"), _L("Vol +"), _L("Mute") };
         for (TInt i = 0; i < 7; ++i)
         {
@@ -218,10 +218,12 @@ public:
     {
         BaseConstructL();
         iTrace.Replace(iEikonEnv->FsSession(), _L("C:\\CinemaUi.txt"), EFileWrite);
-        Trace(iTrace, _L8("ui_version"), 209);
+        Trace(iTrace, _L8("ui_version"), 300);
         User::LeaveIfError(iOptions.CreateGlobal(cinema::KViewOptions, 4096, 4096));
         Options().iZoom = cinema::ENative;
         Options().iVolume = 100;
+        Options().iPauseRequested = EFalse;
+        iUnmutedVolume = 100;
         Options().iForegroundGroup = iEikonEnv->RootWin().Identifier();
         Options().iVisibilityRequest = 0;
         Options().iVisibilityApplied = 0;
@@ -249,7 +251,12 @@ private:
         {
         case ECinemaOpen: OpenL(); break;
         case ECinemaPlay:
-            if (iInput.Length() && !iProcess->IsActive())
+            if (iProcess->IsActive())
+            {
+                Options().iPauseRequested = !Options().iPauseRequested;
+                Trace(iTrace, _L8("pause_requested"), Options().iPauseRequested);
+            }
+            else if (iInput.Length())
                 Start();
             break;
         case ECinemaStop:
@@ -263,7 +270,7 @@ private:
         case ECinemaCycleZoom: SetZoom((Options().iZoom + 1) % 4); break;
         case ECinemaVolumeDown: SetVolume(Options().iVolume - 10); break;
         case ECinemaVolumeUp: SetVolume(Options().iVolume + 10); break;
-        case ECinemaMute: SetVolume(Options().iVolume ? 0 : 100); break;
+        case ECinemaMute: SetVolume(Options().iVolume ? 0 : iUnmutedVolume); break;
         case EEikCmdExit: Exit(); break;
         }
     }
@@ -372,6 +379,9 @@ private:
         if (aVolume < 0) aVolume = 0;
         if (aVolume > 100) aVolume = 100;
         Options().iVolume = aVolume;
+        if (aVolume)
+            iUnmutedVolume = aVolume;
+        Trace(iTrace, _L8("volume_requested"), aVolume);
         TBuf<32> message(_L("Volume "));
         message.AppendNum(aVolume);
         message.Append('%');
@@ -454,6 +464,7 @@ private:
     void Start()
     {
         iMenuResume->Cancel();
+        Options().iPauseRequested = EFalse;
         Options().iVisibilityRequest = 0;
         Options().iVisibilityApplied = 0;
         if (Options().iZoom == cinema::EFastFull)
@@ -471,6 +482,7 @@ private:
 
     CPlayerProcess* iProcess;
     CPeriodic* iMenuResume;
+    TInt iUnmutedVolume;
     CCinemaView* iView;
     RChunk iOptions;
     RFile iTrace;

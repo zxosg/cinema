@@ -10,6 +10,7 @@ struct TViewOptions
 {
     volatile TInt iZoom;
     volatile TInt iVolume;
+    volatile TInt iPauseRequested;
     volatile TInt iForegroundGroup;
     // Odd requests hide the window. Even requests show it. The worker
     // acknowledges the exact request after applying it in Window Server.
@@ -37,6 +38,7 @@ public:
     // it does not pace frames to the LCD refresh.
     TInt Present();
     void SetVideoVisible(TBool aVisible);
+    TBool HasFocusGroup(TInt aGroup);
     TInt PresentFastIndexed(const TUint8* aData, TUint aBytes, TUint aStride,
                             TViewOptions& aOptions);
     TUint DirectLcdFrames() const { return iDirectLcdFrames; }

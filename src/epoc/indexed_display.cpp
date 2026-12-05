@@ -450,11 +450,15 @@ TInt CIndexedDisplay::PresentIndexedFallback(const TUint8* aData, TUint aBytes,
     return error == KErrNone ? Present() : error;
 }
 
+TBool CIndexedDisplay::HasFocusGroup(TInt aGroup)
+{
+    return aGroup > 0 && iWs.GetFocusWindowGroup() == aGroup;
+}
+
 TBool CIndexedDisplay::CanWriteLcd(const TViewOptions& aOptions)
 {
     return !(aOptions.iVisibilityRequest & 1) && aOptions.iZoom == EFastFull &&
-           aOptions.iForegroundGroup > 0 &&
-           iWs.GetFocusWindowGroup() == aOptions.iForegroundGroup;
+           HasFocusGroup(aOptions.iForegroundGroup);
 }
 
 TBool CIndexedDisplay::VerifyLcd(const TUint8* aBase, const TUint8* aData,
