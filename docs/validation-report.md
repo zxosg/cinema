@@ -699,3 +699,33 @@ The ER5 ARM build and all 11 host tests passed. PLPTools found no
 connected device on two attempts, so 0.3.6 was retained locally for
 deployment. Canvas dragging and playlist behavior are unverified on
 the netBook.
+
+## Cinema 0.3.7 playlist and zoom follow-up
+
+The 0.3.6 UI log showed volume and zoom events but no seek requests.
+The available worker log ended at playback startup, so the report
+does not establish the result of a seek that reached the worker.
+0.3.7 handles cursor scan codes as well as translated key codes.
+Both player and playlist route Left and Right to seeking. The File
+menu offers the same actions for a separate check of the worker.
+A paused seek keeps a pending repaint if the menu still hides video.
+
+1. Open the playlist, use Ctrl+I, and confirm the rows use 8-point Arial.
+   Test Up and Down at both ends of a multi-item list and confirm the
+   volume does not change.
+2. Seek both directions from the player, with the playlist open, and
+   from the File menu, during playback and while paused. Check the
+   displayed time, picture, and beep/flash sync. Collect the UI's
+   `seek_requested_samples` and worker's `seek_count`.
+3. Cycle Zoom from 0.5:1 through 1:1 and 2:1. Tap a centered 2:1 canvas
+   to exit. Select zoom again and let a clip finish and the next
+   playlist item start. Check the retained zoom, including fast full
+   screen after a foreground or menu handoff.
+4. Open About and check the version, ARM build, credits and license
+   notice. Verify the installed full MIT license and repeat the
+   12/15 fps playback and suspend/resume checks.
+
+The ER5 ARM build passed at `-O2`, all 11 host tests passed, and the
+SIS build confirmed it contains the MIT text. PLPTools transferred
+`C:\Cinema-0.3.7.sis` and verified it byte for byte. Playlist fonts,
+input routing, zoom retention and seek A/V sync still need device checks.

@@ -16,7 +16,9 @@ def main():
     output.mkdir(parents=True, exist_ok=True)
     names = ("Cinema.app", "Cinema.rsc", "CinemaPlayer.exe", "Cinema.sis", "Cinema.rdl", "Cinema-AVI.sis")
     archive = io.BytesIO()
+    license_text = directory.parent / "LICENSE"
     with tarfile.open(fileobj=archive, mode="w") as sources:
+        sources.add(license_text, arcname="LICENSE.txt")
         for folder, stems, suffixes in (
             (directory, ("cinema",), (".cpp", ".def", ".hrh", ".rss", ".pkg")),
             (directory, ("worker",), (".cpp",)),
@@ -67,6 +69,8 @@ def main():
         package = files[name]
         if len(package) < 32 or struct.unpack_from("<I", package)[0] != uid:
             raise SystemExit(f"Unexpected SIS package UID in {name}")
+        if name == "Cinema.sis" and license_text.read_bytes() not in package:
+            raise SystemExit("Cinema.sis does not contain its MIT license")
         for payload in payloads:
             if files[payload] not in package:
                 raise SystemExit(f"{name} does not contain {payload}")

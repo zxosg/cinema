@@ -98,3 +98,16 @@ natural completion and stops at the last entry. Esc closes the playlist.
 Choosing full screen closes the pane so the player receives keyboard
 shortcuts again. The queue order, selected row and last folder are saved
 beside the installed app.
+
+## Cinema 0.3.7 controls and credits
+
+Use **Ctrl+I** or **File → Add to playlist** to add an AVI. Playlist
+rows use 8-point Arial. Up and Down move the selection while the
+playlist is open. Left and Right still seek, and the File menu has
+Back and Forward commands for five-second jumps.
+
+The Zoom button can select 2:1. If the enlarged canvas cannot fit above
+the controls, it is centered on the screen. Tap it to go back to the
+smaller zoom. The selected zoom is reused across clips and playlist
+advance. **File → About Cinema** shows the ARM build and credits.
+The complete MIT text is installed as `LICENSE.txt` beside Cinema.

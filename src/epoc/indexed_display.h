@@ -17,7 +17,8 @@ struct TViewOptions
     // acknowledges the exact request after applying it in Window Server.
     volatile TUint iVisibilityRequest;
     volatile TUint iVisibilityApplied;
-    volatile TInt iBlackBorders;
+    volatile TInt iBlackBorders, iUndockDouble, iTapZoom;
+    volatile TUint iTapZoomRevision;
     // The aligned anchor word holds the panel x in the lower half and y in the upper half.
     volatile TUint iPanelAnchor;
     volatile TUint iPlayedSamples;
@@ -100,7 +101,7 @@ private:
     volatile TInt* iZoom;
     TViewOptions* iViewOptions;
     TInt iAppliedZoom, iPreviousZoom;
-    TBool iDragging, iDocked;
+    TBool iDragging, iDocked, iUndockedDouble;
     TUint8 iPaletteIndex[PaletteEntries];
     TBool iConnected;
     TBool iGroupOpen;

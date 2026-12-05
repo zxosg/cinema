@@ -43,7 +43,7 @@ public:
           iSeekTarget(0), iSeekSkip(0), iStartTick(0), iLastAdvance(0), iDrainTick(0), iPauseTick(0), iError(KErrNone),
           iFormat(PcmSigned16LE), iAudioEnd(EFalse), iAudioPending(EFalse),
           iAudioDrained(EFalse), iVideoEnd(EFalse), iStaged(EFalse), iDeferredUpload(EFalse),
-          iPaused(EFalse), iFocusHidden(EFalse), iSeeking(EFalse), iSeekFrameReady(EFalse)
+          iPaused(EFalse), iFocusHidden(EFalse), iSeeking(EFalse), iSeekFrameReady(EFalse), iSeekPreviewPending(EFalse)
     {
     }
 
@@ -410,6 +410,7 @@ private:
         }
         iSeeking = ETrue;
         iSeekFrameReady = EFalse;
+        iSeekPreviewPending = EFalse;
     }
 
     void SeekStepL(TBool aHidden)
@@ -456,7 +457,8 @@ private:
         if (iSeekSkip && !iAudioEnd)
             return;
 
-        if (!aHidden && !UpdateVideoVisibility())
+        const TBool hidden = aHidden || UpdateVideoVisibility();
+        if (!hidden)
         {
             UploadL();
             PresentFrameL();
@@ -467,6 +469,7 @@ private:
         iSeekBase = iSeekTarget;
         iLastAdvance = User::TickCount();
         iPaused = PauseRequested();
+        iSeekPreviewPending = hidden && iPaused;
         iPauseTick = iLastAdvance;
         if (!iPaused && !iAudioEnd)
             FeedAudioL();
@@ -491,7 +494,17 @@ private:
         if (iPaused)
         {
             if (pause)
+            {
+                if (iSeekPreviewPending && !hidden)
+                {
+                    UploadL();
+                    PresentFrameL();
+                    iStaged = iSeekPreviewPending = EFalse;
+                    ++iStats.iFramesPresented;
+                }
                 return;
+            }
+            iSeekPreviewPending = EFalse;
             const TUint now = User::TickCount();
             iLastAdvance = now;
             if (iAudioDrained)
@@ -599,7 +612,7 @@ private:
     TInt iError;
     PcmFormat iFormat;
     TBool iAudioEnd, iAudioPending, iAudioDrained, iVideoEnd, iStaged, iDeferredUpload;
-    TBool iPaused, iFocusHidden, iSeeking, iSeekFrameReady;
+    TBool iPaused, iFocusHidden, iSeeking, iSeekFrameReady, iSeekPreviewPending;
 };
 }
 

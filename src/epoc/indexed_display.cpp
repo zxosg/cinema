@@ -44,7 +44,7 @@ CIndexedDisplay::CIndexedDisplay(const TSize& aSize)
       iColumns(0), iRows(0), iRowBytes(0), iDirectDoubleUploads(0), iPartialPresents(0), iUnchangedPresents(0),
       iSize(aSize), iOrigin(0, 0), iPanelAnchor(0, 0), iVerifiedLcd(0),
       iDirectLcdFrames(0), iLcdVerificationFailures(0), iZoom(0), iViewOptions(0),
-      iAppliedZoom(ENative), iPreviousZoom(ENative), iDragging(EFalse), iDocked(EFalse), iConnected(EFalse), iGroupOpen(EFalse), iWindowOpen(EFalse),
+      iAppliedZoom(ENative), iPreviousZoom(ENative), iDragging(EFalse), iDocked(EFalse), iUndockedDouble(EFalse), iConnected(EFalse), iGroupOpen(EFalse), iWindowOpen(EFalse),
       iBorderWindowOpen(EFalse), iBlackBorders(EFalse), iBordersVisible(EFalse),
       iHasFrame(EFalse), iNeedsFullPresent(ETrue), iVideoVisible(ETrue)
 {
@@ -304,9 +304,12 @@ void CIndexedDisplay::ClampOrigin()
 
 TInt CIndexedDisplay::ApplyZoom()
 {
-    if (!iZoom || *iZoom == iAppliedZoom)
+    if (!iZoom)
         return KErrNone;
     const TInt mode = *iZoom;
+    const TBool undock = mode == EDouble && iViewOptions && iViewOptions->iUndockDouble;
+    if (mode == iAppliedZoom && undock == iUndockedDouble)
+        return KErrNone;
     TSize size = iSize;
     switch (mode)
     {
@@ -352,7 +355,7 @@ TInt CIndexedDisplay::ApplyZoom()
     const TPoint oldOrigin = iOrigin;
     const TSize oldSize = iDrawSize;
     iDrawSize = size;
-    if (mode == EFull || mode == EFastFull)
+    if (mode == EFull || mode == EFastFull || undock)
         iOrigin = TPoint((iScreenSize.iWidth - size.iWidth) / 2,
                          (iScreenSize.iHeight - size.iHeight) / 2);
     else if (iDocked)
@@ -385,6 +388,7 @@ TInt CIndexedDisplay::ApplyZoom()
     if (iAppliedZoom != EFull && iAppliedZoom != EFastFull && iAppliedZoom != EDouble)
         iPreviousZoom = iAppliedZoom;
     iAppliedZoom = mode;
+    iUndockedDouble = undock;
     UpdateBlackBorders();
     iVerifiedLcd = 0;
     iNeedsFullPresent = ETrue;
@@ -402,9 +406,16 @@ void CIndexedDisplay::RunL()
         const TPointerEvent& pointer = *event.Pointer();
         if (pointer.iType == TPointerEvent::EButton1Down)
         {
-            if (iAppliedZoom == EFull || iAppliedZoom == EFastFull || (iAppliedZoom == EDouble &&
-                iDrawSize == iScreenSize))
+            if (iAppliedZoom == EFull || iAppliedZoom == EFastFull || iUndockedDouble ||
+                (iAppliedZoom == EDouble && iDrawSize == iScreenSize))
+            {
                 *iZoom = iPreviousZoom;
+                if (iViewOptions)
+                {
+                    iViewOptions->iTapZoom = iPreviousZoom;
+                    iViewOptions->iTapZoomRevision = iViewOptions->iTapZoomRevision + 1;
+                }
+            }
             else
             {
                 iDragging = ETrue;
@@ -457,7 +468,7 @@ void CIndexedDisplay::SetPanelAnchor(TViewOptions& aOptions)
 
     iDocked = ETrue;
     iPanelAnchor = anchor;
-    if (iAppliedZoom == EFull || iAppliedZoom == EFastFull)
+    if (iAppliedZoom == EFull || iAppliedZoom == EFastFull || iUndockedDouble)
         return;
     DockOrigin();
     ClampOrigin();
@@ -471,7 +482,7 @@ void CIndexedDisplay::UpdateBlackBorders()
         return;
 
     const TBool visible = iBlackBorders && iVideoVisible &&
-        (iAppliedZoom == EFull || iAppliedZoom == EFastFull) &&
+        (iAppliedZoom == EFull || iAppliedZoom == EFastFull || iUndockedDouble) &&
         iDrawSize != iScreenSize;
     if (visible == iBordersVisible)
         return;
