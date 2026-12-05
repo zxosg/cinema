@@ -259,4 +259,19 @@ All eight host tests passed, including frame deadlines for 12, 15 and 30000/1001
 3. Save `C:\CinemaPlay.txt` before repeating with `Cinema-15fps.avi`. Search for `play_status=0`, `complete=1`, the expected decoded frame count and `audio_played=96000`. Report `frames_presented` and `frames_dropped` separately. Presentation means Window Server accepted the blit. `max_present_late_samples` converts to milliseconds at eight samples per millisecond and measures lateness through the flush, without measuring LCD or speaker latency. `audio_empty_observations` counts polls where the played count caught up with accepted samples before end-of-stream. It does not by itself establish an audible underrun.
 4. Save partial logs on error. The flushed `stage_entered` codes identify file parsing (0), allocation (1), display (2), audio (3), first-frame preparation (4), playback (5) and drain completion (6).
 
-**Integrated hardware playback is pending.** The cross-build and host tests do not establish device frame rate or real A/V sync. The two clips are bring-up checks. Sustained performance across representative material remains Phase 6 work.
+**Integrated hardware playback completed on the netBook.** The bring-up runs below measure frame delivery and audio drain. Sustained performance across representative material and acoustic/visual sync remain Phase 6 work.
+
+### Phase 5 netBook playback logs
+
+All six runs reached stage 6 with `play_status=0` and `complete=1`. The driver reported 96,000 accepted and played samples and zero audio-empty observations in every run. The table uses the input drive and frame rate recorded by the player. Output fps divides presentations by the logged elapsed playback time, which ranged from 11.78 to 11.83 seconds for the nominal 12-second clips.
+
+| Log suffix | Actual input | Decoded | Presented | Dropped | Output fps | Max present lateness |
+|---|---|---:|---:|---:|---:|---:|
+| `c_12fps` | C: at 12 fps | 144 | 142 | 2 | 12.05 | 93.4 ms |
+| `c_15fps` | C: at 15 fps | 180 | 168 | 12 | 14.24 | 91.4 ms |
+| `d_12fps` | D: at 12 fps | 144 | 137 | 7 | 11.60 | 107.8 ms |
+| `d_15fps` | D: at 15 fps | 180 | 86 | 94 | 7.27 | 86.4 ms |
+| `e_12fps` | D: at 12 fps | 144 | 140 | 4 | 11.85 | 99.4 ms |
+| `e_15fps` | D: at 12 fps | 144 | 120 | 24 | 10.15 | 112.4 ms |
+
+The E-labelled runs opened D: because the player tries C:, D:, then E:. Both opened a 12 fps file. To isolate E:, leave the test clip only at `E:\Cinema.avi` and check for `input_drive=69` and the intended `video_rate`. The 12 fps C: run was close to full delivery, and the 15 fps D: run dropped more than half its frames. No run presented all source frames. The data does not isolate the cause of the storage-dependent difference. The integration log does not time file reads separately. There is no accompanying flash/beep observation, and neither driver drain nor blit timestamps establish acoustic/visual sync.
