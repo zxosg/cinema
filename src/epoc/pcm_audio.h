@@ -27,7 +27,7 @@ public:
     // Copies and converts the caller's mono 8 kHz PCM before returning.
     // One driver request may be outstanding. Input buffer can be reused
     // immediately. The callback must not leave.
-    TInt Submit(PcmFormat aFormat, const TDesC8& aPcm);
+    TInt Submit(PcmFormat aFormat, const TDesC8& aPcm, TUint aVolume = 100);
     // Cancels the request, discards buffered audio and resets the clock.
     // A canceled submission does not produce an observer callback.
     void Stop();

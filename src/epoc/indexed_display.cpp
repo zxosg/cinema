@@ -3,23 +3,24 @@
 namespace cinema
 {
 CIndexedDisplay::CIndexedDisplay(const TSize& aSize)
-    : iGroup(0), iWindow(0), iScreen(0), iGc(0), iBitmap(0), iRow(0),
-      iSize(aSize), iOrigin(0, 0), iConnected(EFalse), iGroupOpen(EFalse), iWindowOpen(EFalse),
+    : CActive(EPriorityLow), iGroup(0), iWindow(0), iScreen(0), iGc(0), iBitmap(0), iRow(0),
+      iSize(aSize), iOrigin(0, 0), iZoom(0),
+      iAppliedZoom(ENative), iPreviousZoom(ENative), iDragging(EFalse), iConnected(EFalse), iGroupOpen(EFalse), iWindowOpen(EFalse),
       iHasFrame(EFalse)
 {
 }
 
 CIndexedDisplay* CIndexedDisplay::NewL(const TSize& aSize, TSetupTrace aTrace,
-                                        TAny* aContext, TBool aBesideMenu)
+                                        TAny* aContext, volatile TInt* aZoom)
 {
     CIndexedDisplay* display = new(ELeave) CIndexedDisplay(aSize);
     CleanupStack::PushL(display);
-    display->ConstructL(aTrace, aContext, aBesideMenu);
+    display->ConstructL(aTrace, aContext, aZoom);
     CleanupStack::Pop();
     return display;
 }
 
-void CIndexedDisplay::ConstructL(TSetupTrace aTrace, TAny* aContext, TBool aBesideMenu)
+void CIndexedDisplay::ConstructL(TSetupTrace aTrace, TAny* aContext, volatile TInt* aZoom)
 {
     if (iSize.iWidth <= 0 || iSize.iHeight <= 0)
         User::Leave(KErrArgument);
@@ -32,12 +33,15 @@ void CIndexedDisplay::ConstructL(TSetupTrace aTrace, TAny* aContext, TBool aBesi
         aTrace(aContext, _L8("screen_construct"));
     iScreen = new(ELeave) CWsScreenDevice(iWs);
     User::LeaveIfError(iScreen->Construct());
-    const TSize screenSize = iScreen->SizeInPixels();
+    iScreenSize = iScreen->SizeInPixels();
+    const TSize screenSize = iScreenSize;
+    iDrawSize = iSize;
+    iZoom = aZoom;
     if (iScreen->DisplayMode() != EColor256 || iSize.iWidth > screenSize.iWidth ||
         iSize.iHeight > screenSize.iHeight)
         User::Leave(KErrNotSupported);
 
-    if (aBesideMenu)
+    if (iZoom)
     {
         // The player window is in a separate, foreground group. Keep it
         // entirely in the right half so it cannot cover the left File menu.
@@ -64,6 +68,14 @@ void CIndexedDisplay::ConstructL(TSetupTrace aTrace, TAny* aContext, TBool aBesi
     User::LeaveIfError(iWindow->SetExtentErr(iOrigin, iSize));
     iWindow->MaintainBackup();
     iWindow->Activate();
+    if (iZoom)
+    {
+        iWindow->SetPointerGrab(ETrue);
+        User::LeaveIfError(ApplyZoom());
+        CActiveScheduler::Add(this);
+        iWs.EventReady(&iStatus);
+        SetActive();
+    }
     iGroup->SetOrdinalPosition(0);
     if (aTrace)
         aTrace(aContext, _L8("graphics_context"));
@@ -100,6 +112,7 @@ void CIndexedDisplay::ConstructL(TSetupTrace aTrace, TAny* aContext, TBool aBesi
 
 CIndexedDisplay::~CIndexedDisplay()
 {
+    Cancel();
     delete iRow;
     delete iBitmap;
     delete iGc;
@@ -159,12 +172,119 @@ TInt CIndexedDisplay::UploadRgb24(const TUint8* aData, TUint aBytes, TUint aStri
     return KErrNone;
 }
 
+void CIndexedDisplay::ClampOrigin()
+{
+    const TInt maxX = iScreenSize.iWidth - iDrawSize.iWidth;
+    const TInt maxY = iScreenSize.iHeight - iDrawSize.iHeight;
+    if (iOrigin.iX < 0) iOrigin.iX = 0;
+    if (iOrigin.iY < 0) iOrigin.iY = 0;
+    if (iOrigin.iX > maxX) iOrigin.iX = maxX;
+    if (iOrigin.iY > maxY) iOrigin.iY = maxY;
+}
+
+TInt CIndexedDisplay::ApplyZoom()
+{
+    if (!iZoom || *iZoom == iAppliedZoom)
+        return KErrNone;
+    const TInt mode = *iZoom;
+    TSize size = iSize;
+    switch (mode)
+    {
+    case EHalf:
+        size = TSize(iSize.iWidth / 2, iSize.iHeight / 2);
+        break;
+    case ENative:
+        break;
+    case EDouble:
+        size = TSize(iSize.iWidth * 2, iSize.iHeight * 2);
+        break;
+    case EFull:
+        size.iWidth = iScreenSize.iWidth;
+        size.iHeight = size.iWidth * iSize.iHeight / iSize.iWidth;
+        if (size.iHeight > iScreenSize.iHeight)
+        {
+            size.iHeight = iScreenSize.iHeight;
+            size.iWidth = size.iHeight * iSize.iWidth / iSize.iHeight;
+        }
+        break;
+    default:
+        return KErrArgument;
+    }
+    const TPoint oldOrigin = iOrigin;
+    const TSize oldSize = iDrawSize;
+    iDrawSize = size;
+    if (mode == EFull)
+        iOrigin = TPoint((iScreenSize.iWidth - size.iWidth) / 2,
+                         (iScreenSize.iHeight - size.iHeight) / 2);
+    else if (iAppliedZoom == EFull || iAppliedZoom == EDouble)
+        iOrigin = TPoint(iScreenSize.iWidth - size.iWidth,
+                         (iScreenSize.iHeight - size.iHeight) / 2);
+    ClampOrigin();
+    const TInt error = iWindow->SetExtentErr(iOrigin, iDrawSize);
+    if (error != KErrNone)
+    {
+        iOrigin = oldOrigin;
+        iDrawSize = oldSize;
+        return error;
+    }
+    if (iAppliedZoom != EFull && iAppliedZoom != EDouble)
+        iPreviousZoom = iAppliedZoom;
+    iAppliedZoom = mode;
+    return KErrNone;
+}
+
+void CIndexedDisplay::RunL()
+{
+    if (iStatus.Int() != KErrNone)
+        return;
+    TWsEvent event;
+    iWs.GetEvent(event);
+    if (event.Type() == EEventPointer)
+    {
+        const TPointerEvent& pointer = *event.Pointer();
+        if (pointer.iType == TPointerEvent::EButton1Down)
+        {
+            if (iAppliedZoom == EFull || (iAppliedZoom == EDouble &&
+                iDrawSize == iScreenSize))
+                *iZoom = iPreviousZoom;
+            else
+            {
+                iDragging = ETrue;
+                iPointerDown = pointer.iParentPosition;
+                iDragStart = iOrigin;
+            }
+        }
+        else if (pointer.iType == TPointerEvent::EDrag && iDragging)
+        {
+            iOrigin = iDragStart + (pointer.iParentPosition - iPointerDown);
+            ClampOrigin();
+            iWindow->SetPosition(iOrigin);
+            iWs.Flush();
+        }
+        else if (pointer.iType == TPointerEvent::EButton1Up)
+            iDragging = EFalse;
+    }
+    iWs.EventReady(&iStatus);
+    SetActive();
+}
+
+void CIndexedDisplay::DoCancel()
+{
+    iWs.EventReadyCancel();
+}
+
 TInt CIndexedDisplay::Present()
 {
     if (!iHasFrame)
         return KErrNotReady;
+    const TInt error = ApplyZoom();
+    if (error != KErrNone)
+        return error;
     iGc->Activate(*iWindow);
-    iGc->BitBlt(TPoint(0, 0), iBitmap);
+    if (iDrawSize == iSize)
+        iGc->BitBlt(TPoint(0, 0), iBitmap);
+    else
+        iGc->DrawBitmap(TRect(TPoint(0, 0), iDrawSize), iBitmap);
     iGc->Deactivate();
     iWindow->UpdateScreen();
     iWs.Flush();

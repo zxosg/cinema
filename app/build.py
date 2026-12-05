@@ -14,13 +14,15 @@ def main():
     core = directory.parent / "src"
     output = directory.parent / "artifacts" / "app"
     output.mkdir(parents=True, exist_ok=True)
-    names = ("Cinema.app", "Cinema.rsc", "CinemaPlayer.exe", "Cinema.sis")
+    names = ("Cinema.app", "Cinema.rsc", "CinemaPlayer.exe", "Cinema.sis", "Cinema.rdl", "Cinema-AVI.sis")
     archive = io.BytesIO()
     with tarfile.open(fileobj=archive, mode="w") as sources:
         for folder, stems, suffixes in (
             (directory, ("cinema",), (".cpp", ".def", ".hrh", ".rss", ".pkg")),
             (directory, ("worker",), (".cpp",)),
+            (directory, ("recognizer",), (".cpp", ".def", ".pkg")),
             (core, ("avi", "cinepak", "pcm_alaw", "playback_clock"), (".cpp", ".h")),
+            (core / "epoc", ("view_options",), (".h",)),
             (core / "epoc", ("avi_file", "avi_playback", "indexed_display", "pcm_audio"),
              (".cpp", ".h")),
         ):
@@ -50,18 +52,23 @@ def main():
     for name, uids in (
         ("Cinema.app", (0x10000079, 0x1000006C, 0x0F9C2B74)),
         ("CinemaPlayer.exe", (0x1000007A, 0, 0)),
+        ("Cinema.rdl", (0x10000079, 0x1000013E, 0x0F9C2B75)),
     ):
         data = files[name]
         if len(data) < 124 or data[16:20] != b"EPOC" or struct.unpack_from("<3I", data) != uids:
             raise SystemExit(f"Unexpected E32 header for {name}")
     if b"Open AVI..." not in files["Cinema.rsc"]:
         raise SystemExit("RSC does not contain the expected File menu")
-    package = files["Cinema.sis"]
-    if len(package) < 32 or struct.unpack_from("<I", package)[0] != 0x0F9C2B74:
-        raise SystemExit("Unexpected SIS package UID")
-    for name in names[:-1]:
-        if files[name] not in package:
-            raise SystemExit(f"SIS package does not contain {name}")
+    for name, uid, payloads in (
+        ("Cinema.sis", 0x0F9C2B74, ("Cinema.app", "Cinema.rsc", "CinemaPlayer.exe")),
+        ("Cinema-AVI.sis", 0x0F9C2B75, ("Cinema.rdl",)),
+    ):
+        package = files[name]
+        if len(package) < 32 or struct.unpack_from("<I", package)[0] != uid:
+            raise SystemExit(f"Unexpected SIS package UID in {name}")
+        for payload in payloads:
+            if files[payload] not in package:
+                raise SystemExit(f"{name} does not contain {payload}")
     for name, data in files.items():
         (output / name).write_bytes(data)
 

@@ -18,10 +18,10 @@ unsigned char AlawSample(int sample)
 }
 
 bool EncodeAlaw(PcmFormat format, const unsigned char* input, unsigned int bytes,
-                unsigned char* output, unsigned int capacity, unsigned int& samples)
+                unsigned char* output, unsigned int capacity, unsigned int& samples, unsigned int volume)
 {
     samples = 0;
-    if ((format != PcmUnsigned8 && format != PcmSigned16LE) || !input || !output)
+    if ((format != PcmUnsigned8 && format != PcmSigned16LE) || !input || !output || volume > 100)
         return false;
     const bool wide = format == PcmSigned16LE;
     if (wide && (bytes & 1))
@@ -30,18 +30,23 @@ bool EncodeAlaw(PcmFormat format, const unsigned char* input, unsigned int bytes
     if (count > capacity)
         return false;
 
+    const int gain = volume;
     if (wide)
     {
         for (unsigned int i = 0; i < count; ++i)
         {
             const int sample = input[2 * i] + (static_cast<int>(input[2 * i + 1]) << 8);
-            output[i] = AlawSample(sample < 32768 ? sample : sample - 65536);
+            const int linear = sample < 32768 ? sample : sample - 65536;
+            output[i] = AlawSample(gain == 100 ? linear : linear * gain / 100);
         }
     }
     else
     {
         for (unsigned int i = 0; i < count; ++i)
-            output[i] = AlawSample((static_cast<int>(input[i]) - 128) * 256);
+        {
+            const int linear = (static_cast<int>(input[i]) - 128) * 256;
+            output[i] = AlawSample(gain == 100 ? linear : linear * gain / 100);
+        }
     }
     samples = count;
     return true;

@@ -5,6 +5,8 @@
 
 namespace cinema
 {
+struct TViewOptions;
+
 struct TPlaybackStats
 {
     enum TStage { EOpen, EAllocate, EDisplay, EAudio, EPrime, EPlayback, EDrained };
@@ -22,7 +24,7 @@ struct TPlaybackStats
 typedef void (*TPlaybackStageTrace)(TAny* aContext, TPlaybackStats::TStage aStage);
 void PlayAviL(RFile& aFile, TPlaybackStats& aStats,
               TPlaybackStageTrace aTrace = 0, TAny* aContext = 0,
-              TBool aBesideMenu = EFalse);
+              TViewOptions* aOptions = 0);
 }
 
 #endif

@@ -61,3 +61,9 @@ The diagnostic launcher prefers the drive it was launched from when that drive i
 The EIKON app owns file selection and playback controls. It starts a sibling E32 worker process and passes the selected path as its command line. The worker runs the existing audio-master playback engine on its own active scheduler. The GUI watches process completion, reports the exit result, and can stop the worker. The worker owns its Window Server window and audio channel so these resources have the worker's lifetime.
 
 The host converter encodes the video first, reads back its frame count, then muxes that video with an exact PCM sample count. This preserves a single-RIFF AVI and keeps the converter's FFmpeg dependencies on the host.
+
+## Player controls and recognizer
+
+The EIKON shell displays clip metadata through the same bounded AVI parser as playback. It shares two aligned settings with its worker through an R5 named chunk. The worker applies zoom on presentation and PCM gain before queuing its next buffer. Dragging uses the worker's Window Server pointer events; the window stays within the screen bounds. The 1:1 path retains the indexed BitBlt. Other modes use Window Server bitmap scaling.
+
+The separately installable R5 recognizer uses the application architecture's file recognizer interface. It checks AVI type and supported stream metadata before returning the Cinema application UID. Opening the file passes its full path to the native app, which selects it and starts the worker.

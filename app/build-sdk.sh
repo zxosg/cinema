@@ -41,14 +41,24 @@ wine "$sdk/epoc32/tools/rcomp.exe" -oCinema.rsc -hcinema.rsg -icinema.rss -scine
 grep -q R_CINEMA_MENU cinema.rsg
 
 compile cinema.cpp DLL
+compile avi.cpp DLL
+compile avi_file.cpp DLL
 set -- "$lib/edll.o" cinema.o "$lib/eikon.lib" "$lib/cone.lib" \
-    "$lib/apparc.lib" "$lib/ws32.lib" "$lib/gdi.lib" "$lib/efsrv.lib" "$lib/euser.lib"
+    "$lib/apparc.lib" avi_file.o avi.o "$lib/ws32.lib" "$lib/gdi.lib" "$lib/efsrv.lib" "$lib/euser.lib"
 arm-epoc-pe-ld -s --dll -e _E32Dll --base-file cinema.bas -o cinema.pe "$@"
 arm-epoc-pe-dlltool --as=arm-epoc-pe-as --def cinema.def \
     --dllname 'Cinema[0f9c2b74].app' --base-file cinema.bas --output-exp cinema.exp "$@"
 arm-epoc-pe-ld -s --dll -e _E32Dll -o cinema.pe cinema.exp "$@"
 arm-epoc-pe-objdump -p cinema.pe | sed -n '/Ordinal Base/,+13p'
 petran cinema.pe Cinema.app -nocall -uid1 0x10000079 -uid2 0x1000006c -uid3 0x0f9c2b74
+
+compile recognizer.cpp DLL
+set -- "$lib/edll.o" recognizer.o avi_file.o avi.o "$lib/apparc.lib" "$lib/efsrv.lib" "$lib/euser.lib"
+arm-epoc-pe-ld -s --dll -e _E32Dll --base-file recognizer.bas -o recognizer.pe "$@"
+arm-epoc-pe-dlltool --as=arm-epoc-pe-as --def recognizer.def \
+    --dllname 'Cinema[0f9c2b75].rdl' --base-file recognizer.bas --output-exp recognizer.exp "$@"
+arm-epoc-pe-ld -s --dll -e _E32Dll -o recognizer.pe recognizer.exp "$@"
+petran recognizer.pe Cinema.rdl -nocall -uid1 0x10000079 -uid2 0x1000013e -uid3 0x0f9c2b75
 
 for source in worker.cpp avi.cpp cinepak.cpp pcm_alaw.cpp playback_clock.cpp \
     avi_file.cpp avi_playback.cpp indexed_display.cpp pcm_audio.cpp; do
@@ -59,5 +69,6 @@ link_image _E32Startup "$lib/eexe.o" worker.o avi.o cinepak.o pcm_alaw.o playbac
     "$lib/fbscli.lib" "$lib/gdi.lib" "$lib/efsrv.lib" "$lib/euser.lib"
 petran image.pe CinemaPlayer.exe -nocall -uid1 0x1000007a -uid2 0 -uid3 0
 wine "$sdk/epoc32/tools/makesis.exe" cinema.pkg Cinema.sis
+wine "$sdk/epoc32/tools/makesis.exe" recognizer.pkg Cinema-AVI.sis
 wineserver -w
-tar -cf - Cinema.app Cinema.rsc CinemaPlayer.exe Cinema.sis >&3
+tar -cf - Cinema.app Cinema.rsc CinemaPlayer.exe Cinema.sis Cinema.rdl Cinema-AVI.sis >&3

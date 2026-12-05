@@ -48,7 +48,7 @@ CPcmAudio::~CPcmAudio()
         iSound.Close();
 }
 
-TInt CPcmAudio::Submit(PcmFormat aFormat, const TDesC8& aPcm)
+TInt CPcmAudio::Submit(PcmFormat aFormat, const TDesC8& aPcm, TUint aVolume)
 {
     if (IsActive())
         return KErrInUse;
@@ -58,7 +58,7 @@ TInt CPcmAudio::Submit(PcmFormat aFormat, const TDesC8& aPcm)
     iBuffer.SetLength(SamplesPerBuffer);
     unsigned int samples;
     if (!EncodeAlaw(aFormat, aPcm.Ptr(), aPcm.Length(), &iBuffer[0],
-                    SamplesPerBuffer, samples))
+                    SamplesPerBuffer, samples, aVolume))
     {
         iBuffer.Zero();
         return KErrArgument;

@@ -23,6 +23,19 @@ int main()
         result[2] != 0x2a || result[3] != 0x55)
         return 3;
 
+    if (!EncodeAlaw(PcmSigned16LE, pcm, sizeof(pcm), result, 4, samples, 0) ||
+        result[0] != 0xd5 || result[1] != 0xd5 ||
+        result[2] != 0xd5 || result[3] != 0xd5)
+        return 7;
+    const unsigned char mid[] = { 0, 1, 0, 255 };
+    unsigned char attenuated[2];
+    const unsigned char half[] = { 128, 0, 128, 255 };
+    if (!EncodeAlaw(PcmSigned16LE, mid, sizeof(mid), attenuated, 2, samples, 50) ||
+        !EncodeAlaw(PcmSigned16LE, half, sizeof(half), result, 4, samples) ||
+        attenuated[0] != result[0] || attenuated[1] != result[1] ||
+        EncodeAlaw(PcmSigned16LE, mid, sizeof(mid), attenuated, 2, samples, 101))
+        return 8;
+
     std::vector<unsigned char> in16(131072), out16(65536);
     std::vector<unsigned char> in8(256), out8(256);
     for (unsigned int i = 0; i < out16.size(); ++i)

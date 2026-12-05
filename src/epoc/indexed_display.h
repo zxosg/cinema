@@ -5,12 +5,18 @@
 
 namespace cinema
 {
-class CIndexedDisplay : public CBase
+enum TZoom { EHalf, ENative, EDouble, EFull };
+struct TViewOptions
+{
+    volatile TInt iZoom;
+    volatile TInt iVolume;
+};
+class CIndexedDisplay : public CActive
 {
 public:
     typedef void (*TSetupTrace)(TAny* aContext, const TDesC8& aStage);
     static CIndexedDisplay* NewL(const TSize& aSize, TSetupTrace aTrace = 0,
-                                 TAny* aContext = 0, TBool aBesideMenu = EFalse);
+                                 TAny* aContext = 0, volatile TInt* aZoom = 0);
     ~CIndexedDisplay();
 
     // Copy an RGB24 surface into the staging bitmap. No source bytes are
@@ -28,7 +34,12 @@ public:
 private:
     explicit CIndexedDisplay(const TSize& aSize);
     TBool ValidSpan(const TUint8* aData, TUint aBytes, TUint aStride, TUint aRowBytes) const;
-    void ConstructL(TSetupTrace aTrace, TAny* aContext, TBool aBesideMenu);
+    void ConstructL(TSetupTrace aTrace, TAny* aContext, volatile TInt* aZoom);
+
+    void RunL();
+    void DoCancel();
+    TInt ApplyZoom();
+    void ClampOrigin();
 
     RWsSession iWs;
     RWindowGroup* iGroup;
@@ -39,6 +50,11 @@ private:
     HBufC8* iRow;
     TSize iSize;
     TPoint iOrigin;
+    TSize iScreenSize, iDrawSize;
+    TPoint iPointerDown, iDragStart;
+    volatile TInt* iZoom;
+    TInt iAppliedZoom, iPreviousZoom;
+    TBool iDragging;
     TUint8 iPaletteIndex[PaletteEntries];
     TBool iConnected;
     TBool iGroupOpen;

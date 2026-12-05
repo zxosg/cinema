@@ -1,6 +1,10 @@
 #ifndef CINEMA_COMMANDS_H
 #define CINEMA_COMMANDS_H
 
-enum TCinemaCommand { ECinemaOpen = 0x6000, ECinemaStop };
+enum TCinemaCommand
+{
+    ECinemaOpen = 0x6000, ECinemaStop, ECinemaPlay, ECinemaCycleZoom,
+    ECinemaHalf, ECinemaNative, ECinemaDouble, ECinemaFull, ECinemaVolumeDown, ECinemaVolumeUp, ECinemaMute
+};
 
 #endif

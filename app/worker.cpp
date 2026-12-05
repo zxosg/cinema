@@ -1,4 +1,5 @@
 #include "avi_playback.h"
+#include "view_options.h"
 #include <e32base.h>
 
 using namespace cinema;
@@ -16,13 +17,19 @@ static void RunL()
     User::LeaveIfError(input.Open(fs, selected, EFileRead | EFileShareReadersOnly));
     CleanupClosePushL(input);
 
+    RChunk options;
+    User::LeaveIfError(options.OpenGlobal(KViewOptions, EFalse));
+    CleanupClosePushL(options);
+    if (options.Size() < static_cast<TInt>(sizeof(TViewOptions)))
+        User::Leave(KErrCorrupt);
+
     CActiveScheduler* scheduler = new(ELeave) CActiveScheduler;
     CleanupStack::PushL(scheduler);
     CActiveScheduler::Install(scheduler);
     TPlaybackStats stats = TPlaybackStats();
-    TRAPD(result, PlayAviL(input, stats, 0, 0, ETrue));
+    TRAPD(result, PlayAviL(input, stats, 0, 0, reinterpret_cast<TViewOptions*>(options.Base())));
     CActiveScheduler::Install(0);
-    CleanupStack::PopAndDestroy(3); // scheduler, input, fs
+    CleanupStack::PopAndDestroy(4); // scheduler, options, input, fs
     User::LeaveIfError(result);
 }
 

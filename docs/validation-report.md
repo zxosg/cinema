@@ -338,3 +338,9 @@ Cinema 0.1.1 seeds the picker with C: on first use and remembers the selected fo
 On 0.1.1 the playback window covered the File menu. The worker uses a separate foreground Window Server group and originally placed the video at `(0, 0)`. Version 0.1.2 places native-app video in the right half of the 640×480 display, vertically centered, leaving the left File menu area clear. Standalone benchmark placement remains at the origin. The native SIS cross-built successfully and was transferred and verified through PLPTools at `E:\Cinema-0.1.2.sis`. The user confirmed Stop and Close work on the netBook.
 
 The user confirmed that the flashes and beeps appeared aligned near the beginning and end of the 60-second 12 fps clip from E:. This was a visual and listening check. The measured zero-drop result comes from the separate standalone run.
+
+## Cinema 0.2.0 controls and AVI recognizer
+
+The native app and optional AVI recognizer cross-built on Synology. The build verified the E32 UIDs, the File menu resource and the exact binary payloads of both SIS packages. The PCM host test covers mute, 50% gain, an invalid gain, and compatibility at the original 100% setting.
+
+Device checks for this update are pending. First install the controls update and test file information, buttons, dragging, all four zooms, tap-to-exit at full display, volume and Stop. Start at 1:1 when comparing frame delivery to the earlier benchmark. Window Server scaling costs at half and double size are unmeasured. Install the recognizer after checking the app, then open a known-good fixture directly from System. Also verify that an AVI with another codec is left available to its ordinary handler. Test Add/Remove for the recognizer independently.

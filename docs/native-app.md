@@ -28,3 +28,13 @@ PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests -v
 ```
 
 The build sends source to the existing Synology SDK container via the dedicated SSH account and builds in an isolated temporary directory. It uses GCC 3.0 with the MARM release flags, PETRAN, and the original R5 `rcomp.exe` and `makesis.exe` under Wine. The output under `artifacts/app/` includes the installable SIS, its three component files and the build log. `0x0F9C2B74` is the provisional development UID for this package and app.
+
+## Cinema 0.2.0 controls
+
+The left panel follows the PatiSonic layout pattern of track information above native action buttons. Cinema shows the selected filename, dimensions, codec, frame rate and PCM format. Use Open, Play and Stop to select, start or replay, and stop clips.
+
+- Drag the video with the pen while it is in a windowed zoom mode.
+- Choose **0.5:1**, **1:1**, **2:1** or **Full screen** from the Zoom menu. At 320×240, 2:1 and Full screen both fill the netBook's 640×480 LCD. Tap a full-display video to return to the previous smaller zoom.
+- **Vol −**, **Vol +** and **Mute** adjust Cinema's software volume from 0% to 100%. The already buffered audio can take a moment to reflect the change.
+
+Install [Cinema-AVI.sis](../artifacts/app/Cinema-AVI.sis) after installing Cinema to enable opening a supported AVI directly from System. The recognizer checks the container and stream formats before claiming the file. The recognizer is a separate package so it can also be removed independently.

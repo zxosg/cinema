@@ -37,7 +37,7 @@ class CPlayback : public CBase, public MPcmAudioObserver
 public:
     CPlayback(RFile& aFile, TPlaybackStats& aStats)
         : iFile(aFile), iStats(aStats), iVideoSource(aFile), iAudioSource(aFile),
-          iDisplay(0), iAudio(0), iTimer(0), iFrame(0), iPacket(0), iStride(0),
+          iDisplay(0), iOptions(0), iAudio(0), iTimer(0), iFrame(0), iPacket(0), iStride(0),
           iFrameBytes(0), iAudioOffset(0), iAudioLeft(0), iBlockAlign(0), iQueued(0),
           iStartTick(0), iLastAdvance(0), iDrainTick(0), iError(KErrNone),
           iFormat(PcmSigned16LE), iAudioEnd(EFalse), iAudioPending(EFalse),
@@ -60,7 +60,7 @@ public:
         iStats.iAudioCachedBytes = iAudioSource.CachedPayloadBytes();
     }
 
-    void PlayL(TPlaybackStageTrace aTrace, TAny* aContext, TBool aBesideMenu)
+    void PlayL(TPlaybackStageTrace aTrace, TAny* aContext, TViewOptions* aOptions)
     {
         Mark(TPlaybackStats::EOpen, aTrace, aContext);
         TInt fileSize = 0;
@@ -94,7 +94,9 @@ public:
         iFrame = static_cast<TUint8*>(User::AllocL(iFrameBytes));
         iPacket = static_cast<TUint8*>(User::AllocL(KMaxPacket));
         Mark(TPlaybackStats::EDisplay, aTrace, aContext);
-        iDisplay = CIndexedDisplay::NewL(TSize(format.width, format.height), 0, 0, aBesideMenu);
+        iOptions = aOptions;
+        iDisplay = CIndexedDisplay::NewL(TSize(format.width, format.height), 0, 0,
+                                          iOptions ? &iOptions->iZoom : 0);
         if (iDecoder.ResetIndexed(iFrame, iFrameBytes, format.width, format.height, iStride,
                                   iDisplay->PaletteIndex(), CIndexedDisplay::PaletteEntries) != CinepakOk)
             User::Leave(KErrNotSupported);
@@ -166,7 +168,8 @@ private:
         const TUint samples = length / iBlockAlign;
         if (samples > KMaxSamples - iQueued)
             User::Leave(KErrOverflow);
-        User::LeaveIfError(iAudio->Submit(iFormat, TPtrC8(iPcm, length)));
+        User::LeaveIfError(iAudio->Submit(iFormat, TPtrC8(iPcm, length),
+                                         iOptions ? iOptions->iVolume : 100));
         iAudioPending = ETrue;
         iQueued += samples;
     }
@@ -332,6 +335,7 @@ private:
     CinepakDecoder iDecoder;
     PlaybackClock iVideoClock;
     CIndexedDisplay* iDisplay;
+    TViewOptions* iOptions;
     CPcmAudio* iAudio;
     CPeriodic* iTimer;
     TUint8* iFrame;
@@ -348,11 +352,11 @@ private:
 }
 
 void PlayAviL(RFile& aFile, TPlaybackStats& aStats, TPlaybackStageTrace aTrace,
-              TAny* aContext, TBool aBesideMenu)
+              TAny* aContext, TViewOptions* aOptions)
 {
     CPlayback* playback = new(ELeave) CPlayback(aFile, aStats);
     CleanupStack::PushL(playback);
-    playback->PlayL(aTrace, aContext, aBesideMenu);
+    playback->PlayL(aTrace, aContext, aOptions);
     CleanupStack::PopAndDestroy();
 }
 }

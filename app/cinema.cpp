@@ -4,6 +4,9 @@
 #include <eikcmds.hrh>
 #include <eikdoc.h>
 #include <eikenv.h>
+#include <eikcmbut.h>
+#include "avi_file.h"
+#include "view_options.h"
 #include <eikon.rsg>
 
 #include "cinema.hrh"
@@ -73,27 +76,91 @@ private:
     RProcess iProcess;
 };
 
-class CCinemaView : public CCoeControl
+class CCinemaView : public CCoeControl, public MCoeControlObserver
 {
 public:
+    explicit CCinemaView(CEikAppUi& aUi) : iUi(aUi) {}
+    ~CCinemaView()
+    {
+        for (TInt i = 0; i < 7; ++i)
+            delete iButtons[i];
+    }
+
     void ConstructL(const TRect& aRect)
     {
         CreateWindowL();
         SetRectL(aRect);
+        const TPtrC labels[] = { _L("Open"), _L("Play"), _L("Stop"), _L("Zoom"),
+                                _L("Vol -"), _L("Vol +"), _L("Mute") };
+        for (TInt i = 0; i < 7; ++i)
+        {
+            iButtons[i] = new(ELeave) CEikCommandButton;
+            iButtons[i]->SetContainerWindowL(*this);
+            iButtons[i]->SetObserver(this);
+            iButtons[i]->SetNonFocusing();
+            iButtons[i]->SetTextL(labels[i]);
+            iButtons[i]->SetRectL(TRect(TPoint(8 + 69 * (i % 4), 96 + 32 * (i / 4)), TSize(64, 28)));
+            iButtons[i]->ActivateL();
+        }
         ActivateL();
     }
 
+    void SetClip(const TDesC& aName, const cinema::AviFormat& aFormat)
+    {
+        iName.Copy(aName.Left(iName.MaxLength()));
+        iDetails.Zero();
+        iDetails.AppendNum(static_cast<TUint>(aFormat.width));
+        iDetails.Append(_L(" x "));
+        iDetails.AppendNum(static_cast<TUint>(aFormat.height));
+        iDetails.Append(_L("  |  Cinepak  |  "));
+        iDetails.AppendNum(static_cast<TUint>(aFormat.videoRate));
+        if (aFormat.videoScale != 1)
+        {
+            iDetails.Append('/');
+            iDetails.AppendNum(static_cast<TUint>(aFormat.videoScale));
+        }
+        iDetails.Append(_L(" fps"));
+        iSound.Zero();
+        iSound.AppendNum(static_cast<TUint>(aFormat.audioBits));
+        iSound.Append(_L("-bit PCM  |  8 kHz mono"));
+        DrawNow();
+    }
+
 private:
+    TInt CountComponentControls() const { return 7; }
+    CCoeControl* ComponentControl(TInt aIndex) const { return iButtons[aIndex]; }
+
+    void HandleControlEventL(CCoeControl* aControl, TCoeEvent aEvent)
+    {
+        if (aEvent != EEventStateChanged)
+            return;
+        const TInt commands[] = { ECinemaOpen, ECinemaPlay, ECinemaStop, ECinemaCycleZoom,
+                                  ECinemaVolumeDown, ECinemaVolumeUp, ECinemaMute };
+        for (TInt i = 0; i < 7; ++i)
+            if (iButtons[i] == aControl)
+                iUi.HandleCommandL(commands[i]);
+    }
+
     void Draw(const TRect&) const
     {
         CWindowGc& gc = SystemGc();
         gc.Clear();
-        const CFont* font = iCoeEnv->NormalFont();
-        gc.UseFont(font);
-        gc.DrawText(_L("Choose File > Open AVI to play a video."),
-                    TPoint(12, 12 + font->AscentInPixels()));
+        gc.UseFont(iCoeEnv->NormalFont());
+        gc.DrawText(_L("Cinema"), TPoint(8, 18));
+        if (iName.Length())
+        {
+            gc.DrawText(iName, TRect(8, 24, 305, 46), 16);
+            gc.DrawText(iDetails, TPoint(8, 62));
+            gc.DrawText(iSound, TPoint(8, 82));
+        }
+        else
+            gc.DrawText(_L("Open a Cinepak AVI"), TPoint(8, 44));
         gc.DiscardFont();
     }
+
+    CEikAppUi& iUi;
+    CEikCommandButton* iButtons[7];
+    TBuf<96> iName, iDetails, iSound;
 };
 
 class CCinemaUi : public CEikAppUi
@@ -102,8 +169,11 @@ public:
     void ConstructL()
     {
         BaseConstructL();
+        User::LeaveIfError(iOptions.CreateGlobal(cinema::KViewOptions, 4096, 4096));
+        Options().iZoom = cinema::ENative;
+        Options().iVolume = 100;
         iProcess = new(ELeave) CPlayerProcess(*iEikonEnv);
-        iView = new(ELeave) CCinemaView;
+        iView = new(ELeave) CCinemaView(*this);
         iView->ConstructL(ClientRect());
     }
 
@@ -111,24 +181,53 @@ public:
     {
         delete iProcess;
         delete iView;
+        iOptions.Close();
     }
 
 private:
+    cinema::TViewOptions& Options() { return *reinterpret_cast<cinema::TViewOptions*>(iOptions.Base()); }
+
     void HandleCommandL(TInt aCommand)
     {
         switch (aCommand)
         {
-        case ECinemaOpen:
-            OpenL();
+        case ECinemaOpen: OpenL(); break;
+        case ECinemaPlay:
+            if (iInput.Length() && !iProcess->IsActive())
+                Start();
             break;
         case ECinemaStop:
             iProcess->Stop();
             iEikonEnv->InfoMsg(_L("Playback stopped"));
             break;
-        case EEikCmdExit:
-            Exit();
-            break;
+        case ECinemaHalf: SetZoom(cinema::EHalf); break;
+        case ECinemaNative: SetZoom(cinema::ENative); break;
+        case ECinemaDouble: SetZoom(cinema::EDouble); break;
+        case ECinemaFull: SetZoom(cinema::EFull); break;
+        case ECinemaCycleZoom: SetZoom((Options().iZoom + 1) % 4); break;
+        case ECinemaVolumeDown: SetVolume(Options().iVolume - 10); break;
+        case ECinemaVolumeUp: SetVolume(Options().iVolume + 10); break;
+        case ECinemaMute: SetVolume(Options().iVolume ? 0 : 100); break;
+        case EEikCmdExit: Exit(); break;
         }
+    }
+
+    void SetZoom(TInt aMode)
+    {
+        Options().iZoom = aMode;
+        const TPtrC labels[] = { _L("0.5:1"), _L("1:1"), _L("2:1"), _L("Full screen") };
+        iEikonEnv->InfoMsg(labels[aMode]);
+    }
+
+    void SetVolume(TInt aVolume)
+    {
+        if (aVolume < 0) aVolume = 0;
+        if (aVolume > 100) aVolume = 100;
+        Options().iVolume = aVolume;
+        TBuf<32> message(_L("Volume "));
+        message.AppendNum(aVolume);
+        message.Append('%');
+        iEikonEnv->InfoMsg(message);
     }
 
     void OpenL()
@@ -138,34 +237,78 @@ private:
             iEikonEnv->InfoMsg(_L("Stop the current video first"));
             return;
         }
-        // The R5 picker expects a drive-qualified starting path.
         TFileName input(iLastFolder);
         if (!input.Length())
             input.Copy(_L("C:\\"));
         CEikFileOpenDialog* dialog = new(ELeave) CEikFileOpenDialog(&input);
         if (dialog->ExecuteLD(R_EIK_DIALOG_FILE_OPEN))
+            OpenFileL(input);
+    }
+
+    TBool ProcessCommandParametersL(TApaCommand aCommand, TFileName& aPath, const TDesC8& aTail)
+    {
+        if (aCommand == EApaCommandOpen && aPath.Length())
         {
-            TParsePtrC selected(input);
-            iLastFolder.Copy(selected.DriveAndPath());
-            if (selected.Ext().CompareF(KAviExtension) != 0)
-            {
-                iEikonEnv->InfoMsg(_L("Choose an AVI file"));
-                return;
-            }
-            TRAPD(error, iProcess->StartL(input));
-            if (error != KErrNone)
-            {
-                TBuf<64> message;
-                message.Append(_L("Could not start playback. Error "));
-                message.AppendNum(error);
-                iEikonEnv->InfoMsg(message);
-            }
+            OpenFileL(aPath);
+            aPath.Zero(); // A raw AVI is not an EIKON document store.
+            return EFalse;
+        }
+        return CEikAppUi::ProcessCommandParametersL(aCommand, aPath, aTail);
+    }
+
+    void OpenFileL(const TDesC& aPath)
+    {
+        TParsePtrC selected(aPath);
+        if (selected.Ext().CompareF(KAviExtension) != 0)
+        {
+            iEikonEnv->InfoMsg(_L("Choose an AVI file"));
+            return;
+        }
+        RFile file;
+        User::LeaveIfError(file.Open(iEikonEnv->FsSession(), aPath, EFileRead | EFileShareReadersOnly));
+        CleanupClosePushL(file);
+        TInt length;
+        User::LeaveIfError(file.Size(length));
+        // The file-source cache lives on the heap, outside the UI stack.
+        cinema::AviFileSource* source = new(ELeave) cinema::AviFileSource(file);
+        CleanupStack::PushL(TCleanupItem(DeleteSource, source));
+        source->SetSize(length);
+        cinema::AviReader reader;
+        const cinema::AviResult result = reader.Open(*source);
+        CleanupStack::PopAndDestroy(2); // source, file
+        if (result != cinema::AviOk)
+        {
+            iEikonEnv->InfoMsg(_L("Choose a Cinepak AVI with 8 kHz mono PCM"));
+            return;
+        }
+        iProcess->Stop();
+        iInput.Copy(aPath);
+        iLastFolder.Copy(selected.DriveAndPath());
+        iView->SetClip(selected.NameAndExt(), reader.Format());
+        Start();
+    }
+
+    static void DeleteSource(TAny* aSource)
+    {
+        delete static_cast<cinema::AviFileSource*>(aSource);
+    }
+
+    void Start()
+    {
+        TRAPD(error, iProcess->StartL(iInput));
+        if (error != KErrNone)
+        {
+            TBuf<64> message;
+            message.Append(_L("Could not start playback. Error "));
+            message.AppendNum(error);
+            iEikonEnv->InfoMsg(message);
         }
     }
 
     CPlayerProcess* iProcess;
     CCinemaView* iView;
-    TFileName iLastFolder;
+    RChunk iOptions;
+    TFileName iLastFolder, iInput;
 };
 
 class CCinemaDocument : public CEikDocument
