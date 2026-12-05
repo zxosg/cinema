@@ -492,5 +492,64 @@ at 1:1. Compare the transition with `video_resumed_after_menu` in the UI
 log and verify natural completion and Stop still restore the controls.
 
 The Synology ER5 ARM build passed, all 11 host tests passed, and PLPTools
-verified the byte-for-byte transfer of `C:\Cinema-0.2.9.sis`. Automatic
-resume after menu dismissal is pending confirmation on the netBook.
+verified the byte-for-byte transfer of `C:\Cinema-0.2.9.sis`. The user confirmed on the original netBook that video resumes correctly
+after dismissing the menu, without changing zoom or restarting playback.
+
+### Cinema 0.2.9 baseline evidence
+
+The most recent 0.2.9 worker log collected over PLPTools was a 12-second
+15 fps run with menu or zoom interaction. It recorded 180 decoded frames,
+114 presented, 64 deliberately hidden, two late drops, and 39 direct LCD
+frames. All 96,000 audio samples were played and the worker exited with
+status zero. The UI log was still open. This run establishes that the
+LCD path engaged in 0.2.9 but does not measure uninterrupted throughput.
+[Worker log](../artifacts/netbook/baseline-029-h8f610w_/transfer/CinemaWorker.txt)
+
+Use the existing 60-second fixtures for throughput and
+`E:\Cinema-15fps-5min.avi` for the extended sync check. The five-minute
+fixture is a simple grid with an aligned white flash and 880 Hz tone
+every five seconds. Each marker lasts 200 ms. FFmpeg decoded all 60
+markers at the expected frame and sample boundaries. The Cinema parser
+reported 4,500 Cinepak frames and 2,400,000 samples of 8 kHz mono PCM.
+The simple image keeps the transfer manageable and is intended for drift
+checks. Throughput on moving clips is measured with the existing fixtures.
+
+On the netBook, observe the first and last flash/tone pairs with fast
+full screen enabled. Record whether either signal visibly or audibly
+leads the other. Preserve the final worker log and compare its frame and
+sample totals with the fixture totals. Playback counters alone cannot
+measure LCD and speaker latency.
+
+The 0.2.9 60-second 12 fps run decoded all 720 frames. It presented 677,
+including 676 direct LCD frames, dropped 8 late frames and deliberately
+hid 35 during the menu handoff. All 480,000 audio samples played and the
+worker exited successfully. No LCD verification failures were recorded.
+[12 fps worker log](../artifacts/netbook/baseline-029-60s-qbqldz1d/transfer/CinemaWorker.txt)
+
+The 0.2.9 60-second 15 fps run decoded all 900 frames. It presented 875,
+including 868 direct LCD frames, dropped 8 late frames and deliberately
+hid 17 during the menu handoff. All 480,000 audio samples played and the
+worker exited successfully. No LCD verification failures were recorded.
+Both one-minute runs include the switch into fast full screen, so the
+total presentation counts include frames deliberately hidden for the
+menu and frames presented before direct drawing engaged.
+[15 fps worker log](../artifacts/netbook/baseline-029-15fps-6kx9c1vv/transfer/CinemaWorker.txt)
+
+The full-size PLPTools upload disconnected. The same fixture was staged
+as an 88,454-byte packed file and expanded on the netBook. The expander
+reported status zero after checking the unpacked content, and PLPTools
+confirmed the resulting file size of 5,995,230 bytes.
+
+The five-minute 0.2.9 run decoded all 4,500 frames and presented 4,461,
+including 4,458 direct LCD frames. It dropped 8 late frames and deliberately
+hid 31 during the menu handoff. The worker reported all 2,400,000 audio
+samples played, no LCD verification failures and a successful exit. The
+UI log records successful hide, automatic resume, and repaint at exit.
+Visual and audible observations are recorded separately from these counters.
+[Worker log](../artifacts/netbook/baseline-029-5min-8yi_6ied/transfer/CinemaWorker.txt)
+[UI log](../artifacts/netbook/baseline-029-5min-8yi_6ied/transfer/CinemaUi.txt)
+
+The user observed that the beep and blink were in sync during the
+five-minute run on the original netBook. This was an on-device visual and
+audible check. Stop, task switching, and suspend/resume still need
+dedicated checks for the 0.2.9 baseline.
