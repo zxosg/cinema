@@ -270,8 +270,11 @@ public:
             iButtons[1]->Label()->SetFont(iSmallFont);
             iButtons[1]->DrawDeferred();
         }
-        const TBool zoomChanged = iZoom != iOptions.iZoom;
-        iZoom = iOptions.iZoom;
+        const TInt requestedZoom = iOptions.iZoom;
+        const TInt zoom = requestedZoom >= cinema::EHalf && requestedZoom <= cinema::EFastFull ?
+            requestedZoom : cinema::EHalf;
+        const TBool zoomChanged = iZoom != zoom;
+        iZoom = zoom;
         if (zoomChanged)
             MovePanel(Position());
         iState = state;
@@ -668,8 +671,11 @@ public:
     {
         BaseConstructL();
         iTrace.Replace(iEikonEnv->FsSession(), _L("C:\\CinemaUi.txt"), EFileWrite);
-        Trace(iTrace, _L8("ui_version"), 307);
+        Trace(iTrace, _L8("ui_version"), 308);
         User::LeaveIfError(iOptions.CreateGlobal(cinema::KViewOptions, 4096, 4096));
+        // R5 can expose old page contents when a named chunk is created.
+        Mem::FillZ(iOptions.Base(), sizeof(cinema::TViewOptions));
+        iLastTapZoom = 0;
         iPreferredZoom = cinema::EHalf;
         Options().iZoom = iPreferredZoom;
         Options().iVolume = 100;
@@ -919,7 +925,9 @@ private:
         if (change != iLastTapZoom)
         {
             iLastTapZoom = change;
-            iPreferredZoom = Options().iTapZoom;
+            const TInt zoom = Options().iTapZoom;
+            if (zoom >= cinema::EHalf && zoom <= cinema::EFastFull)
+                iPreferredZoom = zoom;
         }
     }
 
@@ -945,6 +953,7 @@ private:
     {
         if (aMode <= cinema::EDouble && !iView->CanZoom(aMode))
             return;
+        RecordTapZoom();
         iPreferredZoom = aMode;
         ApplyZoom(aMode);
         if (!iMenuResume->IsActive())
@@ -965,7 +974,7 @@ private:
     {
         iMenuResume->Cancel();
         HideVideoForUiL();
-        TRAPD(result, CEikonEnv::InfoWinL(_L("Cinema 0.3.7 | EPOC R5 ARM build 307"),
+        TRAPD(result, CEikonEnv::InfoWinL(_L("Cinema 0.3.8 | EPOC R5 ARM build 308"),
             _L("Cinema contributors | PatiSonic UI | MIT License")));
         RequestVisibility(ETrue);
         User::LeaveIfError(result);

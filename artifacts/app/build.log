@@ -1,13 +1,13 @@
 ** WARNING: connection is not using a post-quantum key exchange algorithm.
 ** This session may be vulnerable to "store now, decrypt later" attacks.
 ** The server may need to be upgraded. See https://openssh.com/pq.html
-+ export WINEPREFIX=/tmp/tmp.v3ZtmCFIsJ/wine WINEDEBUG=-all
++ export WINEPREFIX=/tmp/tmp.96drjao2Pg/wine WINEDEBUG=-all
 + arm-epoc-pe-cpp -I /psion/epoc_cpp_sdk/epoc32/include -I . cinema.rss
 + sed -i /^# [0-9]/d cinema.rpp
 + wine /psion/epoc_cpp_sdk/epoc32/tools/rcomp.exe -oCinema.rsc -hcinema.rsg -icinema.rss -scinema.rpp
-wine: created the configuration directory '/tmp/tmp.v3ZtmCFIsJ/wine'
+wine: created the configuration directory '/tmp/tmp.96drjao2Pg/wine'
 Could not find Wine Gecko. HTML rendering will be disabled.
-wine: configuration in L"/tmp/tmp.v3ZtmCFIsJ/wine" has been updated.
+wine: configuration in L"/tmp/tmp.96drjao2Pg/wine" has been updated.
 
 + grep -q R_CINEMA_MENU cinema.rsg
 + compile cinema.cpp DLL
@@ -26,16 +26,16 @@ wine: configuration in L"/tmp/tmp.v3ZtmCFIsJ/wine" has been updated.
 + arm-epoc-pe-ld -s --dll -e _E32Dll --base-file cinema.bas -o cinema.pe /psion/epoc_cpp_sdk/epoc32/release/marm/rel/edll.o cinema.o /psion/epoc_cpp_sdk/epoc32/release/marm/rel/eikon.lib /psion/epoc_cpp_sdk/epoc32/release/marm/rel/cone.lib /psion/epoc_cpp_sdk/epoc32/release/marm/rel/apparc.lib avi.o /psion/epoc_cpp_sdk/epoc32/release/marm/rel/ws32.lib /psion/epoc_cpp_sdk/epoc32/release/marm/rel/gdi.lib /psion/epoc_cpp_sdk/epoc32/release/marm/rel/efsrv.lib /psion/epoc_cpp_sdk/epoc32/release/marm/rel/euser.lib
 + arm-epoc-pe-dlltool --as=arm-epoc-pe-as --def cinema.def --dllname Cinema[0f9c2b74].app --base-file cinema.bas --output-exp cinema.exp /psion/epoc_cpp_sdk/epoc32/release/marm/rel/edll.o cinema.o /psion/epoc_cpp_sdk/epoc32/release/marm/rel/eikon.lib /psion/epoc_cpp_sdk/epoc32/release/marm/rel/cone.lib /psion/epoc_cpp_sdk/epoc32/release/marm/rel/apparc.lib avi.o /psion/epoc_cpp_sdk/epoc32/release/marm/rel/ws32.lib /psion/epoc_cpp_sdk/epoc32/release/marm/rel/gdi.lib /psion/epoc_cpp_sdk/epoc32/release/marm/rel/efsrv.lib /psion/epoc_cpp_sdk/epoc32/release/marm/rel/euser.lib
 + arm-epoc-pe-ld -s --dll -e _E32Dll -o cinema.pe cinema.exp /psion/epoc_cpp_sdk/epoc32/release/marm/rel/edll.o cinema.o /psion/epoc_cpp_sdk/epoc32/release/marm/rel/eikon.lib /psion/epoc_cpp_sdk/epoc32/release/marm/rel/cone.lib /psion/epoc_cpp_sdk/epoc32/release/marm/rel/apparc.lib avi.o /psion/epoc_cpp_sdk/epoc32/release/marm/rel/ws32.lib /psion/epoc_cpp_sdk/epoc32/release/marm/rel/gdi.lib /psion/epoc_cpp_sdk/epoc32/release/marm/rel/efsrv.lib /psion/epoc_cpp_sdk/epoc32/release/marm/rel/euser.lib
-+ + arm-epoc-pe-objdump -psed cinema.pe -n
- /Ordinal Base/,+13p
++ + arm-epoc-pe-objdump -p cinema.pesed
+ -n /Ordinal Base/,+13p
 Ordinal Base 			1
 Number in:
 	Export Address Table 		1
 	[Name Pointer/Ordinal] Table	0
 Table Addresses
-	Export Address Table 		0001f040
-	Name Pointer Table 		0001f044
-	Ordinal Table 			0001f044
+	Export Address Table 		00020040
+	Name Pointer Table 		00020044
+	Ordinal Table 			00020044
 
 Export Address Table -- Ordinal Base 1
 	[   0] +base[   1] 1098 Export RVA
@@ -123,4 +123,4 @@ Generating Cinema-AVI.sis from recognizer.pkg
 
 + wineserver -w
 + tar -cf - Cinema.app Cinema.rsc CinemaPlayer.exe Cinema.sis Cinema.rdl Cinema-AVI.sis
-+ rm -rf /tmp/tmp.v3ZtmCFIsJ
++ rm -rf /tmp/tmp.96drjao2Pg

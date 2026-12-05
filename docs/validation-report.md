@@ -729,3 +729,20 @@ The ER5 ARM build passed at `-O2`, all 11 host tests passed, and the
 SIS build confirmed it contains the MIT text. PLPTools transferred
 `C:\Cinema-0.3.7.sis` and verified it byte for byte. Playlist fonts,
 input routing, zoom retention and seek A/V sync still need device checks.
+
+## Cinema 0.3.8 shared settings startup fix
+
+On the original netBook, 0.3.7 drew its GUI, then faulted with
+`KERN-EXEC 3` after opening an AVI. The worker trace recorded
+`zoom_initial=1852795252` and `canvas_drag_updates=544499815` before
+any video presentation. Those values correspond to text bytes where
+the shared settings expected integers. The app initialized selected
+fields but left the new tap and drag counters untouched. The tap
+counter could make the UI adopt an invalid zoom and index past the
+zoom label array.
+
+0.3.8 clears the full shared settings structure before use and checks
+zoom before applying a tap or indexing a label. Open the same AVI and
+verify the worker begins in the selected zoom and the UI remains open.
+Repeat file opening after closing and reopening Cinema, then check
+playlist navigation, seeking, retained zoom, and About.

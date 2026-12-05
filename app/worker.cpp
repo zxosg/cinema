@@ -35,6 +35,8 @@ static void PlayFileL(RFs& fs, RFile& log)
     TPlaybackStats stats = TPlaybackStats();
     TViewOptions* view = reinterpret_cast<TViewOptions*>(options.Base());
     Trace(log, _L8("zoom_initial"), view->iZoom);
+    if (view->iZoom < EHalf || view->iZoom > EFastFull)
+        User::Leave(KErrCorrupt);
     TRAPD(result, PlayAviL(input, stats, PlaybackTrace, &log, view));
     Trace(log, _L8("zoom_final"), view->iZoom);
     Trace(log, _L8("tick_period_us"), stats.iTickUs);
@@ -75,7 +77,7 @@ static void RunL()
     RFile log;
     log.Replace(fs, _L("C:\\CinemaWorker.txt"), EFileWrite);
     CleanupClosePushL(log);
-    Trace(log, _L8("worker_version"), 307);
+    Trace(log, _L8("worker_version"), 308);
     TRAPD(result, PlayFileL(fs, log));
     Trace(log, _L8("worker_result"), result);
     CleanupStack::PopAndDestroy(2); // log, fs
