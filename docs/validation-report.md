@@ -406,3 +406,31 @@ A standalone build with initial zoom set to 2:1 and added presentation counters 
 The complete runs averaged 7.53 and 7.42 presentations per logged second. Neither produced a partial or unchanged presentation. Both reported zero audio-empty observations. The first 15 fps error did not reproduce on retry. The log lacks the failing playback operation, so the cause is unresolved. The serial link also dropped during collection. Reconnecting allowed recovery of both complete reports. [Run reports](../artifacts/netbook/play-2x-026-d0b9hv98/)
 
 A host replay inspected damage independently for each source frame. Neither fixture met the existing partial-blit conditions. On the 12 fps file, 630 of 720 frames exceeded the rectangle limit and 89 exceeded the area limit. On the 15 fps file, 795 of 900 exceeded the rectangle limit and 104 exceeded the area limit. The first frame of each clip required a full refresh. In a host-only experiment, repeatedly merging the adjacent pair that added the least pixel area, up to 8 rectangles and within the existing 50% budget, made 570 and 745 source frames eligible respectively. These counts do not account for damage accumulation across dropped frames or measure netBook performance.
+
+## Cinema 0.2.7 fast full screen
+
+`python3 app/build.py` cross-built the app and worker with the Synology ER5
+SDK and GCC 3.0 at `-O2`. The app uses the R5 EIKON menu observer. The worker
+uses `ScreenInfo` from `euser.lib` and the existing Window Server, bitmap and
+graphics libraries. [Build log](../artifacts/app/build.log)
+
+`PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests -v` passed
+all 11 host tests, including the FFmpeg reference comparisons. PLPTools
+uploaded `C:\Cinema-0.2.7.sis` and verified the transfer byte for byte.
+It also confirmed both 60-second fixtures on E:. The installer SHA-256 is
+`cdbc0555fa163aa88114a37803401ec13e4a0c6206a12ad186ba02f3a5731301`.
+Direct LCD rendering and UI transitions are pending measurements on the netBook.
+
+1. Install the SIS and run `E:\Cinema-12fps-60s.avi` with ordinary full screen.
+   Preserve `C:\CinemaWorker.txt` immediately after completion.
+2. Repeat with **Fast full screen (netBook)**. Allow the clip to complete without
+   switching modes and preserve the new log. Repeat both runs with
+   `E:\Cinema-15fps-60s.avi`.
+3. Compare `frames_presented`, `frames_dropped`, audio completion and lateness.
+   Expect 720 and 900 decoded frames respectively, and 480,000 played audio
+   samples per complete run. A positive `direct_lcd_frames` establishes that
+   the process used the LCD path. A zero count can indicate fallback, even
+   when playback succeeds. Judge visible artifacts and audible sync on-device.
+4. In a separate run, open the menu during fast playback, tap the video to
+   leave full screen, switch away and back, and suspend and resume. Check for
+   redraw artifacts, including when a system overlay retains Cinema's focus.

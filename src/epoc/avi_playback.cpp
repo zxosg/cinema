@@ -41,7 +41,7 @@ public:
           iFrameBytes(0), iAudioOffset(0), iAudioLeft(0), iBlockAlign(0), iQueued(0),
           iStartTick(0), iLastAdvance(0), iDrainTick(0), iError(KErrNone),
           iFormat(PcmSigned16LE), iAudioEnd(EFalse), iAudioPending(EFalse),
-          iAudioDrained(EFalse), iVideoEnd(EFalse), iStaged(EFalse)
+          iAudioDrained(EFalse), iVideoEnd(EFalse), iStaged(EFalse), iDeferredUpload(EFalse)
     {
     }
 
@@ -54,6 +54,8 @@ public:
             iStats.iDirectDoubleUploads = iDisplay->DirectDoubleUploads();
             iStats.iPartialPresents = iDisplay->PartialPresents();
             iStats.iUnchangedPresents = iDisplay->UnchangedPresents();
+            iStats.iDirectLcdFrames = iDisplay->DirectLcdFrames();
+            iStats.iLcdVerificationFailures = iDisplay->LcdVerificationFailures();
         }
         delete iDisplay;
         User::Free(iPacket);
@@ -221,6 +223,12 @@ private:
 
     void UploadL()
     {
+        iDeferredUpload = iOptions && iOptions->iZoom == EFastFull;
+        if (iDeferredUpload)
+        {
+            iStaged = ETrue;
+            return;
+        }
         const TUint before = User::TickCount();
         User::LeaveIfError(iDisplay->UploadIndexed(iFrame, iFrameBytes, iStride));
         iStats.iUploadTicks += User::TickCount() - before;
@@ -273,6 +281,12 @@ private:
 
     void PresentFrameL()
     {
+        if (iDeferredUpload)
+        {
+            User::LeaveIfError(iDisplay->PresentFastIndexed(iFrame, iFrameBytes, iStride, *iOptions));
+            iDecoder.ClearDamage();
+            return;
+        }
         const CinepakDamage& damage = iDecoder.Damage();
         if (damage.full || !iDisplay->SupportsDamage())
         {
@@ -395,7 +409,7 @@ private:
     TUint iStartTick, iLastAdvance, iDrainTick;
     TInt iError;
     PcmFormat iFormat;
-    TBool iAudioEnd, iAudioPending, iAudioDrained, iVideoEnd, iStaged;
+    TBool iAudioEnd, iAudioPending, iAudioDrained, iVideoEnd, iStaged, iDeferredUpload;
 };
 }
 

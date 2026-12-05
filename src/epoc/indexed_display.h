@@ -5,11 +5,13 @@
 
 namespace cinema
 {
-enum TZoom { EHalf, ENative, EDouble, EFull };
+enum TZoom { EHalf, ENative, EDouble, EFull, EFastFull };
 struct TViewOptions
 {
     volatile TInt iZoom;
     volatile TInt iVolume;
+    volatile TInt iForegroundGroup;
+    volatile TInt iDirectBusy;
 };
 class CWritableIndexedBitmap;
 
@@ -31,6 +33,10 @@ public:
     // Present the last successful upload. This submits Window Server work;
     // it does not pace frames to the LCD refresh.
     TInt Present();
+    TInt PresentFastIndexed(const TUint8* aData, TUint aBytes, TUint aStride,
+                            TViewOptions& aOptions);
+    TUint DirectLcdFrames() const { return iDirectLcdFrames; }
+    TUint LcdVerificationFailures() const { return iLcdVerificationFailures; }
     // Rectangles are in source coordinates. Zero means no changed pixels.
     enum { MaxDamageRects = 12 };
     TBool SupportsDamage() const;
@@ -50,6 +56,9 @@ private:
     TInt ApplyZoom();
     TBool UploadDoubleDirect(const TUint8* aData, TUint aStride);
     void ClampOrigin();
+    TBool CanWriteLcd(const TViewOptions& aOptions);
+    TBool VerifyLcd(const TUint8* aBase, const TUint8* aData, TUint aStride) const;
+    TInt PresentIndexedFallback(const TUint8* aData, TUint aBytes, TUint aStride);
 
     RWsSession iWs;
     RWindowGroup* iGroup;
@@ -66,6 +75,8 @@ private:
     TSize iSize;
     TPoint iOrigin;
     TSize iScreenSize, iDrawSize;
+    const TUint8* iVerifiedLcd;
+    TUint iDirectLcdFrames, iLcdVerificationFailures;
     TPoint iPointerDown, iDragStart;
     volatile TInt* iZoom;
     TInt iAppliedZoom, iPreviousZoom;

@@ -14,3 +14,8 @@ Target the original 190 MHz StrongARM Psion netBook with EPOC R5. The minimum is
 | 7 | EIKON interface, conversion utility and SIS | Verify the converter, install, launch, playback and uninstall on the original netBook. |
 
 Use a separate branch or PR for each phase and keep main stable. Maintain automated host tests and pinned FFmpeg reference comparisons as the parser and decoder are implemented. The Phase 0 executable measures independent subsystem workloads. The physical run instructions and evidence are in [the validation report](validation-report.md).
+
+The opt-in direct LCD experiment extends Phase 6. Compare Window Server and
+fast full screen over the same 60-second fixtures on the netBook before making
+a default-mode decision. Check menu, focus, redraw and suspend transitions
+alongside frame delivery and audio.

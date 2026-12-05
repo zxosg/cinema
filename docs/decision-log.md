@@ -47,3 +47,12 @@ Use direct indexed Cinepak output for the netBook. Moving the existing palette l
 ## Phase 7 application and package
 
 Use a stock EIKON File menu and the SDK file dialog. Run the existing playback scheduler in a sibling process to keep the app scheduler responsive and isolate playback errors. Use the provisional package UID `0x0F9C2B74` and the installed SDK's resource and SIS tools through the PatiSonic Wine build route. The initial package uses the default app icon. [R5 application information files](https://waghornswood.net.nz/Auda/psion/sysdoc/adk/DevTools/Tool_Guide_aiftool.html)
+
+## Opt-in direct display experiment
+
+Use the ER5 framebuffer layout observed in EDOOM as a candidate and check it
+against a Cinema frame drawn through Window Server before enabling writes.
+Limit this experiment to the original netBook geometry and keep conventional
+Window Server presentation available. Opening Cinema's menu returns playback
+to 1:1, with audio continuing. Repaint from the decoded frame on fallback so a
+saved LCD region cannot overwrite a menu or another window.

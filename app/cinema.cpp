@@ -203,10 +203,12 @@ public:
     {
         BaseConstructL();
         iTrace.Replace(iEikonEnv->FsSession(), _L("C:\\CinemaUi.txt"), EFileWrite);
-        Trace(iTrace, _L8("ui_version"), 206);
+        Trace(iTrace, _L8("ui_version"), 207);
         User::LeaveIfError(iOptions.CreateGlobal(cinema::KViewOptions, 4096, 4096));
         Options().iZoom = cinema::ENative;
         Options().iVolume = 100;
+        Options().iForegroundGroup = iEikonEnv->RootWin().Identifier();
+        Options().iDirectBusy = EFalse;
         iProcess = new(ELeave) CPlayerProcess(*iEikonEnv, iTrace);
         iView = new(ELeave) CCinemaView(*this);
         iView->ConstructL(ClientRect());
@@ -240,6 +242,7 @@ private:
         case ECinemaNative: SetZoom(cinema::ENative); break;
         case ECinemaDouble: SetZoom(cinema::EDouble); break;
         case ECinemaFull: SetZoom(cinema::EFull); break;
+        case ECinemaFastFull: SetZoom(cinema::EFastFull); break;
         case ECinemaCycleZoom: SetZoom((Options().iZoom + 1) % 4); break;
         case ECinemaVolumeDown: SetVolume(Options().iVolume - 10); break;
         case ECinemaVolumeUp: SetVolume(Options().iVolume + 10); break;
@@ -248,11 +251,39 @@ private:
         }
     }
 
+    void StopDirectForMenuL()
+    {
+        if (Options().iZoom != cinema::EFastFull)
+            return;
+        Options().iZoom = cinema::ENative;
+        // The worker is a separate process. Do not let the menu appear
+        // while it is still writing directly into the LCD.
+        for (TInt attempt = 0; Options().iDirectBusy && attempt < 20; ++attempt)
+            User::After(10000);
+        if (Options().iDirectBusy)
+            User::Leave(KErrTimedOut);
+    }
+
+    void DynInitMenuBarL(TInt aResourceId, CEikMenuBar* aMenuBar)
+    {
+        StopDirectForMenuL();
+        CEikAppUi::DynInitMenuBarL(aResourceId, aMenuBar);
+    }
+
+    void DynInitMenuPaneL(TInt aResourceId, CEikMenuPane* aMenuPane)
+    {
+        StopDirectForMenuL();
+        CEikAppUi::DynInitMenuPaneL(aResourceId, aMenuPane);
+    }
+
     void SetZoom(TInt aMode)
     {
         Options().iZoom = aMode;
-        const TPtrC labels[] = { _L("0.5:1"), _L("1:1"), _L("2:1"), _L("Full screen") };
-        iEikonEnv->InfoMsg(labels[aMode]);
+        if (aMode != cinema::EFastFull)
+        {
+            const TPtrC labels[] = { _L("0.5:1"), _L("1:1"), _L("2:1"), _L("Full screen") };
+            iEikonEnv->InfoMsg(labels[aMode]);
+        }
     }
 
     void SetVolume(TInt aVolume)

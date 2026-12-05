@@ -1,5 +1,6 @@
 #include "indexed_display.h"
 #include "indexed_scale.h"
+#include <e32svr.h>
 
 namespace cinema
 {
@@ -41,7 +42,8 @@ public:
 CIndexedDisplay::CIndexedDisplay(const TSize& aSize)
     : CActive(EPriorityLow), iGroup(0), iWindow(0), iScreen(0), iGc(0), iBitmap(0), iRow(0),
       iColumns(0), iRows(0), iRowBytes(0), iDirectDoubleUploads(0), iPartialPresents(0), iUnchangedPresents(0),
-      iSize(aSize), iOrigin(0, 0), iZoom(0),
+      iSize(aSize), iOrigin(0, 0), iVerifiedLcd(0),
+      iDirectLcdFrames(0), iLcdVerificationFailures(0), iZoom(0),
       iAppliedZoom(ENative), iPreviousZoom(ENative), iDragging(EFalse), iConnected(EFalse), iGroupOpen(EFalse), iWindowOpen(EFalse),
       iHasFrame(EFalse), iNeedsFullPresent(ETrue)
 {
@@ -299,6 +301,7 @@ TInt CIndexedDisplay::ApplyZoom()
     case EDouble:
         size = TSize(iSize.iWidth * 2, iSize.iHeight * 2);
         break;
+    case EFastFull:
     case EFull:
         size.iWidth = iScreenSize.iWidth;
         size.iHeight = size.iWidth * iSize.iHeight / iSize.iWidth;
@@ -332,10 +335,10 @@ TInt CIndexedDisplay::ApplyZoom()
     const TPoint oldOrigin = iOrigin;
     const TSize oldSize = iDrawSize;
     iDrawSize = size;
-    if (mode == EFull)
+    if (mode == EFull || mode == EFastFull)
         iOrigin = TPoint((iScreenSize.iWidth - size.iWidth) / 2,
                          (iScreenSize.iHeight - size.iHeight) / 2);
-    else if (iAppliedZoom == EFull || iAppliedZoom == EDouble)
+    else if (iAppliedZoom == EFull || iAppliedZoom == EFastFull || iAppliedZoom == EDouble)
         iOrigin = TPoint(iScreenSize.iWidth - size.iWidth,
                          (iScreenSize.iHeight - size.iHeight) / 2);
     ClampOrigin();
@@ -355,15 +358,16 @@ TInt CIndexedDisplay::ApplyZoom()
         iBitmap = resized;
         iRowBytes = CFbsBitmap::ScanLineLength(size.iWidth, EColor256);
         Mem::FillZ(iRow, iRowBytes);
-        if (mode == EFull)
+        if (mode == EFull || mode == EFastFull)
         {
             MakeNearestMap(iSize.iWidth, size.iWidth, iColumns);
             MakeNearestMap(iSize.iHeight, size.iHeight, iRows);
         }
     }
-    if (iAppliedZoom != EFull && iAppliedZoom != EDouble)
+    if (iAppliedZoom != EFull && iAppliedZoom != EFastFull && iAppliedZoom != EDouble)
         iPreviousZoom = iAppliedZoom;
     iAppliedZoom = mode;
+    iVerifiedLcd = 0;
     iNeedsFullPresent = ETrue;
     return KErrNone;
 }
@@ -379,7 +383,7 @@ void CIndexedDisplay::RunL()
         const TPointerEvent& pointer = *event.Pointer();
         if (pointer.iType == TPointerEvent::EButton1Down)
         {
-            if (iAppliedZoom == EFull || (iAppliedZoom == EDouble &&
+            if (iAppliedZoom == EFull || iAppliedZoom == EFastFull || (iAppliedZoom == EDouble &&
                 iDrawSize == iScreenSize))
                 *iZoom = iPreviousZoom;
             else
@@ -418,6 +422,104 @@ TInt CIndexedDisplay::Present()
     iWindow->UpdateScreen();
     iWs.Flush();
     iNeedsFullPresent = EFalse;
+    return KErrNone;
+}
+
+TInt CIndexedDisplay::PresentIndexedFallback(const TUint8* aData, TUint aBytes,
+                                            TUint aStride)
+{
+    const TInt error = UploadIndexed(aData, aBytes, aStride);
+    return error == KErrNone ? Present() : error;
+}
+
+TBool CIndexedDisplay::CanWriteLcd(const TViewOptions& aOptions)
+{
+    return aOptions.iZoom == EFastFull && aOptions.iForegroundGroup > 0 &&
+           iWs.GetFocusWindowGroup() == aOptions.iForegroundGroup;
+}
+
+TBool CIndexedDisplay::VerifyLcd(const TUint8* aBase, const TUint8* aData,
+                                 TUint aStride) const
+{
+    // Compare a grid of native palette indices after a normal full blit.
+    // Avoid accepting a uniformly coloured frame as evidence of pitch/offset.
+    const TUint8 first = aData[20 * aStride + 20];
+    TBool varied = EFalse;
+    for (TInt y = 20; y < 240; y += 37)
+    {
+        for (TInt x = 20; x < 320; x += 41)
+        {
+            const TUint8 expected = aData[y * aStride + x];
+            const TUint8* screen = aBase + 2 * y * 640 + 2 * x;
+            if (screen[0] != expected || screen[1] != expected ||
+                screen[640] != expected || screen[641] != expected)
+                return EFalse;
+            if (expected != first)
+                varied = ETrue;
+        }
+    }
+    return varied;
+}
+
+TInt CIndexedDisplay::PresentFastIndexed(const TUint8* aData, TUint aBytes,
+                                         TUint aStride, TViewOptions& aOptions)
+{
+    if (!ValidSpan(aData, aBytes, aStride, iSize.iWidth))
+        return KErrArgument;
+    if (iSize != TSize(320, 240) || iScreenSize != TSize(640, 480) ||
+        !CanWriteLcd(aOptions))
+    {
+        iVerifiedLcd = 0;
+        return PresentIndexedFallback(aData, aBytes, aStride);
+    }
+    const TInt zoomError = ApplyZoom();
+    if (zoomError != KErrNone)
+        return zoomError;
+
+    TPckgBuf<TScreenInfoV01> info;
+    UserSvr::ScreenInfo(info);
+    if (!info().iScreenAddressValid || !info().iScreenAddress ||
+        info().iScreenSize != TSize(640, 480))
+    {
+        iVerifiedLcd = 0;
+        return PresentIndexedFallback(aData, aBytes, aStride);
+    }
+
+    // EDOOM uses a 512-byte palette prefix on the original netBook.
+    // A real Window Server reference frame must confirm it before we write.
+    TUint8* base = static_cast<TUint8*>(info().iScreenAddress) + 512;
+    if (reinterpret_cast<TUint>(base) & 1)
+        return PresentIndexedFallback(aData, aBytes, aStride);
+    if (base != iVerifiedLcd)
+    {
+        const TInt result = PresentIndexedFallback(aData, aBytes, aStride);
+        if (result != KErrNone)
+            return result;
+        if (CanWriteLcd(aOptions) && VerifyLcd(base, aData, aStride))
+            iVerifiedLcd = base;
+        else
+            ++iLcdVerificationFailures;
+        return KErrNone;
+    }
+
+    // The GUI switches modes before opening a menu, then waits for this
+    // latch to clear. Check the mode again after claiming the latch.
+    aOptions.iDirectBusy = ETrue;
+    if (!CanWriteLcd(aOptions))
+    {
+        aOptions.iDirectBusy = EFalse;
+        iVerifiedLcd = 0;
+        return PresentIndexedFallback(aData, aBytes, aStride);
+    }
+    for (TInt y = 0; y < 240; ++y)
+    {
+        TUint8* row = base + 2 * y * 640;
+        DoubleIndexedRow(aData + y * aStride, reinterpret_cast<TUint16*>(row), 320, iPairs);
+        Mem::Copy(row + 640, row, 640);
+    }
+    aOptions.iDirectBusy = EFalse;
+    ++iDirectLcdFrames;
+    iNeedsFullPresent = ETrue; // The Window Server backup is now stale.
     return KErrNone;
 }
 

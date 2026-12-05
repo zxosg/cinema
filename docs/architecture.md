@@ -83,3 +83,21 @@ For exact 2:1, the bitmap subclass locks the R5 FBS heap, takes the address of i
 The indexed decoder accumulates the left and right changed block bounds for each four-pixel-high band until the player presents the image. Updates from video packets whose presentation was dropped remain in that state. The player merges adjacent equal spans and uses a full blit if the result exceeds 12 rectangles or half the source image area. It also forces a full blit after display initialization or a zoom change.
 
 At exact doubling, the display maps the selected source rectangles to the scaled bitmap, blits those areas, and submits the matching Window Server update region. A frame with no pending visual changes needs no blit. The full frame still enters the staging bitmap, so this optimization primarily reduces presentation cost.
+
+## Experimental netBook LCD presentation
+
+The EIKON UI and playback worker share aligned zoom, volume, foreground-group and
+LCD-write state through the existing global chunk. **Fast full screen (netBook)**
+is an explicit zoom choice. The worker checks keyboard focus before direct
+presentation, and uses the ordinary Window Server path when the check fails.
+The LCD path is limited to 320×240 indexed input on a 640×480 EColor256 display.
+It uses R5 `UserSvr::ScreenInfo` from `euser.lib`. A Window Server reference blit
+must match sampled palette indices at the proposed framebuffer address, pitch
+and doubled pixel positions before the worker writes there. Scaling writes
+straight to the LCD when a frame is due on the audio-derived playback clock.
+
+The EIKON menu hooks switch to 1:1 and wait for the worker to finish an in-flight
+LCD copy before drawing the menu. The Window Server path refreshes the bitmap
+when it takes over. The fast mode needs to be reselected after opening a menu.
+Keyboard focus does not guarantee an unobstructed screen. Same-focus overlays
+and focus changes during an in-flight copy remain risks on R5.

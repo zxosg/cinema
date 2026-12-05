@@ -40,3 +40,11 @@ The left panel follows the PatiSonic layout pattern of track information above n
 - **Vol −**, **Vol +** and **Mute** adjust Cinema's software volume from 0% to 100%. The already buffered audio can take a moment to reflect the change.
 
 Install [Cinema-AVI.sis](../artifacts/app/Cinema-AVI.sis) after installing Cinema to enable opening a supported AVI directly from System. The recognizer checks the container and stream formats before claiming the file. The recognizer is a separate package so it can also be removed independently.
+
+## Fast full screen (netBook)
+
+During playback of a 320×240 clip, use **Zoom → Fast full screen (netBook)** to
+try direct LCD rendering. Tap the video to return to the previous smaller zoom.
+Opening the menu returns to 1:1. Select the fast mode again to resume it.
+`C:\CinemaWorker.txt` reports `direct_lcd_frames` and
+`lcd_verification_failures` after the playback run.
