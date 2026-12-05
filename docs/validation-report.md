@@ -637,3 +637,12 @@ docking, shortcuts, and indicators. The playlist is the next phase.
 4. Verify menu dismissal, switching apps and the optional black bars in
    full screen. Re-run the sustained 12/15 fps fixtures to check display
    and timing with UI refreshes.
+
+## Cinema 0.3.4 file-open descriptor fix
+
+The 0.3.3 UI drew successfully on the netBook and panicked with USER 22
+after selecting a clip. Its trace stopped at `display_metadata`, before
+`metadata_filename_set`. The new layout requested a 96-character prefix
+even for shorter filenames. Restore the bounded descriptor copy from the
+previous build. Reopen a short filename and check that metadata appears
+and playback starts. Verify that long filenames are clipped in the panel.

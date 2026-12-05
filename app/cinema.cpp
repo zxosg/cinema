@@ -181,7 +181,9 @@ public:
 
     void SetClip(const TDesC& aName, const cinema::AviFormat& aFormat, RFile& aTrace)
     {
-        iName.Copy(aName.Left(iName.MaxLength()));
+        // R5 panics if Left() is asked for more than the source contains.
+        const TInt length = Min(aName.Length(), iName.MaxLength());
+        iName.Copy(TPtrC(aName.Ptr(), length));
         Trace(aTrace, _L8("metadata_filename_set"));
         iClipSize = TSize(aFormat.width, aFormat.height);
         iDetails.Zero();
@@ -443,7 +445,7 @@ public:
     {
         BaseConstructL();
         iTrace.Replace(iEikonEnv->FsSession(), _L("C:\\CinemaUi.txt"), EFileWrite);
-        Trace(iTrace, _L8("ui_version"), 303);
+        Trace(iTrace, _L8("ui_version"), 304);
         User::LeaveIfError(iOptions.CreateGlobal(cinema::KViewOptions, 4096, 4096));
         Options().iZoom = cinema::EHalf;
         Options().iVolume = 100;
