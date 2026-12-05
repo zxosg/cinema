@@ -325,7 +325,7 @@ The native EIKON application, resource file and playback worker cross-built on S
 
 All nine host tests passed. The converter suite covers a silent source and a source with a short 44.1 kHz soundtrack. Both outputs are 320×240 Cinepak AVI at the requested frame rate. Each one-second fixture has exactly 8,000 mono PCM samples at 8 kHz, with silence for missing or ended audio.
 
-PLPTools transferred the SIS to `E:\Cinema.sis` and verified it by reading the file back. **Native installation, launch and playback were confirmed on the netBook with version 0.1.1.** Stop, replay and removal remain unverified. Prior Phase 6 device runs used the standalone player. Use the [native app checklist](native-app.md) to validate the packaged interface.
+PLPTools transferred the SIS to `E:\Cinema.sis` and verified it by reading the file back. **Native installation, launch and playback were confirmed on the netBook with version 0.1.1.** Stop and Close were confirmed with 0.1.2. Replay after Stop and removal remain unverified. Prior Phase 6 device runs used the standalone player. Use the [native app checklist](native-app.md) to validate the packaged interface.
 
 ### EIKON file picker crash
 
@@ -335,4 +335,4 @@ Cinema 0.1.1 seeds the picker with C: on first use and remembers the selected fo
 
 ### EIKON menu visibility
 
-On 0.1.1 the playback window covered the File menu. The worker uses a separate foreground Window Server group and originally placed the video at `(0, 0)`. Version 0.1.2 places native-app video in the right half of the 640×480 display, vertically centered, leaving the left File menu area clear. Standalone benchmark placement remains at the origin. The native SIS cross-built successfully. The menu visibility and Stop command still need a playback check on the netBook.
+On 0.1.1 the playback window covered the File menu. The worker uses a separate foreground Window Server group and originally placed the video at `(0, 0)`. Version 0.1.2 places native-app video in the right half of the 640×480 display, vertically centered, leaving the left File menu area clear. Standalone benchmark placement remains at the origin. The native SIS cross-built successfully and was transferred and verified through PLPTools at `E:\Cinema-0.1.2.sis`. The user confirmed Stop and Close work on the netBook.
