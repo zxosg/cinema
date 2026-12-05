@@ -133,3 +133,6 @@ with a positive one-bit mask. White mask pixels preserve the icon,
 including its white artwork. Black mask pixels make the background
 transparent. Regenerate the packed bitmap inputs from the source PNG
 with `python3 tools/make-icons.py`, then build with `python3 app/build.py`.
+
+Cinema 0.3.11 reverses the polarity of all five icon masks. The icon
+bitmaps are identical to the ones in 0.3.10.

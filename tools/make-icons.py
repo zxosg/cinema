@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Convert the supplied clapperboard to ER5 icon and positive-mask pairs."""
+"""Convert the supplied clapperboard to ER5 icon and inverted-mask pairs."""
 
 from collections import deque
 from pathlib import Path
@@ -103,14 +103,14 @@ def main():
         color = scale(icon, side, size)
         mask = bytes(255 if pixel >= 110 else 0 for pixel in coverage)
         if len(mask) != size * size or set(mask) != {0, 255}:
-            raise ValueError(f"invalid positive mask for {size}px")
+            raise ValueError(f"invalid binary mask for {size}px")
         # Undo premultiplication before quantizing the visible edge of the glyph.
         bitmap = bytes(
             min(255, pixel * 255 // alpha) if visible else 0
             for pixel, alpha, visible in zip(color, coverage, mask)
         )
         write_bitmap(ICON_DIR / f"icon{size}.bmp", bitmap, size)
-        write_bitmap(ICON_DIR / f"mask{size}.bmp", mask, size)
+        write_bitmap(ICON_DIR / f"mask{size}.bmp", bytes(255 - pixel for pixel in mask), size)
 
 
 if __name__ == "__main__":

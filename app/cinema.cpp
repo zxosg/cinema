@@ -653,7 +653,7 @@ public:
     {
         BaseConstructL();
         iTrace.Replace(iEikonEnv->FsSession(), _L("C:\\CinemaUi.txt"), EFileWrite);
-        Trace(iTrace, _L8("ui_version"), 310);
+        Trace(iTrace, _L8("ui_version"), 311);
         User::LeaveIfError(iOptions.CreateGlobal(cinema::KViewOptions, 4096, 4096));
         // R5 can expose old page contents when a named chunk is created.
         Mem::FillZ(iOptions.Base(), sizeof(cinema::TViewOptions));
@@ -972,7 +972,7 @@ private:
     {
         iMenuResume->Cancel();
         HideVideoForUiL();
-        TRAPD(result, CEikonEnv::InfoWinL(_L("Cinema 0.3.10 | EPOC R5 ARM build 310"),
+        TRAPD(result, CEikonEnv::InfoWinL(_L("Cinema 0.3.11 | EPOC R5 ARM build 311"),
             _L("Cinema contributors | PatiSonic UI | MIT License")));
         RequestVisibility(ETrue);
         User::LeaveIfError(result);
