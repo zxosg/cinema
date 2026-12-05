@@ -118,7 +118,7 @@ Each successful pass read 8 MiB. The drive letter in the log identifies the fixt
 
 Version 3 probed C: and D: explicitly, so the E-labelled run yielded a second C: sample. All three runs completed. Indexed display took 251 ticks for 180 iterations in each run, and the sound driver reported all 80,000 bytes played in 631–632 ticks. The E-labelled run also recorded a 42-tick maximum (656.25 ms) on a 10 ms timer request.
 
-Version 4 adds the explicit E: fixture path. It was cross-built on Synology and the E32 header verified. To measure E:, run with `E:\CinemaRead.bin` present and check for `phase0_log_version=4`, `read_drive=69`, and `read_status=0`. E: device throughput is pending.
+Version 4 adds the explicit E: fixture path. It was cross-built on Synology and the E32 header verified. To measure E:, run with `E:\CinemaRead.bin` present and check for `phase0_log_version=4`, `read_drive=69`, and `read_status=0`. E: device throughput was captured in the follow-up below.
 
 ## Phase 1 host AVI parser checks
 
@@ -215,4 +215,21 @@ The seven host test methods passed. The PCM test verifies capacity and odd-byte 
 3. Copy `C:\CinemaAudio.txt` off the device. Expect `audio_log_version=1`, `odd_pcm_status=-6`, `concurrent_submit_status=-14` and `played_after_cancel=0`. The two stream groups should finish with `stream_status=0` and accepted/played counts of 80,000 and 8,000 respectively. `audio_status=0` and `complete=1` mark a successful run. Preserve any partial log.
 4. Calculate elapsed time as ticks × tick period. Compare the acceptance and drain times to see how much audio was buffered after the final request. An `audio_status=-14` immediately after `stage_open` indicates the stock sound channel was busy.
 
-**This asynchronous backend still needs a netBook run.** The earlier Phase 0 A-law result confirms the driver path. Callback delivery, cancellation/restart, audible continuity and clock behaviour through the new backend remain pending.
+**The asynchronous backend completed on the netBook.** The log confirms callback delivery, cancellation, restart and complete drain. Audible continuity and A/V clock behaviour during playback remain open.
+
+### Phase 4 netBook run
+
+The executable on the card matched the Phase 4 build hash. `CinemaAudio.txt` recorded `audio_status=0` and `complete=1`. The two deliberate invalid submissions returned the expected errors, and cancellation reset the played counter to zero.
+
+| Source PCM | Completed requests | Accepted and played samples | Acceptance time | Time through drain |
+|---|---:|---:|---:|---:|
+| 16-bit | 100 | 80,000 | 9.781 s | 10.203 s |
+| 8-bit | 10 | 8,000 | 1.047 s | 1.469 s |
+
+The driver reported a 3,200-byte buffer. The interval from final acceptance to observed drain was 27 ticks (421.875 ms) for both streams. The largest observed request durations were 35 and 36 ticks. These timings include driver buffering and the scheduler, and do not measure acoustic latency. No listening observation accompanied the log.
+
+### Display repeat and E: storage measurement
+
+`CinemaDisplay_e2.txt` contains a successful version 3 display run. Its 180 frames took 323 upload, 209 present and 6 readback ticks, or **46.70 ms per frame** across the timed intervals. The C-labelled baseline was 46.61 ms. Both recorded 77 sampled pixel changes. The executable's launch location and display timing are distinct from file-read throughput.
+
+The version 4 `CinemaPhase0.txt` on the same volume also recorded successful 8 MiB sequential reads from D: and E:. D: took 463 and 402 ticks (1.11 and 1.27 MiB/s). E: took 393 and 385 ticks (1.30 and 1.33 MiB/s). These are independent sequential-read measurements.
