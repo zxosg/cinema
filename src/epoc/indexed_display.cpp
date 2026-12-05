@@ -43,7 +43,7 @@ CIndexedDisplay::CIndexedDisplay(const TSize& aSize)
     : CActive(EPriorityLow), iGroup(0), iWindow(0), iBorderWindow(0), iScreen(0), iGc(0), iBitmap(0), iRow(0),
       iColumns(0), iRows(0), iRowBytes(0), iDirectDoubleUploads(0), iPartialPresents(0), iUnchangedPresents(0),
       iSize(aSize), iOrigin(0, 0), iPanelAnchor(0, 0), iVerifiedLcd(0),
-      iDirectLcdFrames(0), iLcdVerificationFailures(0), iZoom(0),
+      iDirectLcdFrames(0), iLcdVerificationFailures(0), iZoom(0), iViewOptions(0),
       iAppliedZoom(ENative), iPreviousZoom(ENative), iDragging(EFalse), iDocked(EFalse), iConnected(EFalse), iGroupOpen(EFalse), iWindowOpen(EFalse),
       iBorderWindowOpen(EFalse), iBlackBorders(EFalse), iBordersVisible(EFalse),
       iHasFrame(EFalse), iNeedsFullPresent(ETrue), iVideoVisible(ETrue)
@@ -404,19 +404,30 @@ void CIndexedDisplay::RunL()
             if (iAppliedZoom == EFull || iAppliedZoom == EFastFull || (iAppliedZoom == EDouble &&
                 iDrawSize == iScreenSize))
                 *iZoom = iPreviousZoom;
-            else if (!iDocked)
+            else
             {
                 iDragging = ETrue;
                 iPointerDown = pointer.iParentPosition;
-                iDragStart = iOrigin;
+                iDragStart = iDocked ? iPanelAnchor : iOrigin;
             }
         }
         else if (pointer.iType == TPointerEvent::EDrag && iDragging)
         {
-            iOrigin = iDragStart + (pointer.iParentPosition - iPointerDown);
-            ClampOrigin();
-            iWindow->SetPosition(iOrigin);
-            iWs.Flush();
+            const TPoint target = iDragStart + (pointer.iParentPosition - iPointerDown);
+            if (iViewOptions)
+            {
+                const TUint x = Max(0, Min(iScreenSize.iWidth, target.iX));
+                const TUint y = Max(0, Min(iScreenSize.iHeight, target.iY));
+                iViewOptions->iCanvasDragAnchor = x | (y << 16);
+                iViewOptions->iCanvasDragRevision = iViewOptions->iCanvasDragRevision + 1;
+            }
+            else
+            {
+                iOrigin = target;
+                ClampOrigin();
+                iWindow->SetPosition(iOrigin);
+                iWs.Flush();
+            }
         }
         else if (pointer.iType == TPointerEvent::EButton1Up)
             iDragging = EFalse;
@@ -435,9 +446,11 @@ void CIndexedDisplay::DockOrigin()
     iOrigin = TPoint(iPanelAnchor.iX, iPanelAnchor.iY - iDrawSize.iHeight);
 }
 
-void CIndexedDisplay::SetPanelAnchor(TUint aAnchor)
+void CIndexedDisplay::SetPanelAnchor(TViewOptions& aOptions)
 {
-    const TPoint anchor(aAnchor & 0xffff, aAnchor >> 16);
+    iViewOptions = &aOptions;
+    const TUint value = aOptions.iPanelAnchor;
+    const TPoint anchor(value & 0xffff, value >> 16);
     if (iDocked && anchor == iPanelAnchor)
         return;
 

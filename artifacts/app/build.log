@@ -1,13 +1,13 @@
 ** WARNING: connection is not using a post-quantum key exchange algorithm.
 ** This session may be vulnerable to "store now, decrypt later" attacks.
 ** The server may need to be upgraded. See https://openssh.com/pq.html
-+ export WINEPREFIX=/tmp/tmp.Rs7XFx3crS/wine WINEDEBUG=-all
++ export WINEPREFIX=/tmp/tmp.6dHp0SIzGd/wine WINEDEBUG=-all
 + arm-epoc-pe-cpp -I /psion/epoc_cpp_sdk/epoc32/include -I . cinema.rss
 + sed -i /^# [0-9]/d cinema.rpp
 + wine /psion/epoc_cpp_sdk/epoc32/tools/rcomp.exe -oCinema.rsc -hcinema.rsg -icinema.rss -scinema.rpp
-wine: created the configuration directory '/tmp/tmp.Rs7XFx3crS/wine'
+wine: created the configuration directory '/tmp/tmp.6dHp0SIzGd/wine'
 Could not find Wine Gecko. HTML rendering will be disabled.
-wine: configuration in L"/tmp/tmp.Rs7XFx3crS/wine" has been updated.
+wine: configuration in L"/tmp/tmp.6dHp0SIzGd/wine" has been updated.
 
 + grep -q R_CINEMA_MENU cinema.rsg
 + compile cinema.cpp DLL
@@ -33,9 +33,9 @@ Number in:
 	Export Address Table 		1
 	[Name Pointer/Ordinal] Table	0
 Table Addresses
-	Export Address Table 		0000c040
-	Name Pointer Table 		0000c044
-	Ordinal Table 			0000c044
+	Export Address Table 		0000e040
+	Name Pointer Table 		0000e044
+	Ordinal Table 			0000e044
 
 Export Address Table -- Ordinal Base 1
 	[   0] +base[   1] 1098 Export RVA
@@ -123,4 +123,4 @@ Generating Cinema-AVI.sis from recognizer.pkg
 
 + wineserver -w
 + tar -cf - Cinema.app Cinema.rsc CinemaPlayer.exe Cinema.sis Cinema.rdl Cinema-AVI.sis
-+ rm -rf /tmp/tmp.Rs7XFx3crS
++ rm -rf /tmp/tmp.6dHp0SIzGd

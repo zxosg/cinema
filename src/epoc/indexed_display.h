@@ -20,8 +20,10 @@ struct TViewOptions
     volatile TInt iBlackBorders;
     // The aligned anchor word holds the panel x in the lower half and y in the upper half.
     volatile TUint iPanelAnchor;
-    volatile TUint iPlayedSeconds;
+    volatile TUint iPlayedSamples;
     volatile TInt iPaused;
+    volatile TUint iCanvasDragAnchor, iCanvasDragRevision;
+    volatile TUint iSeekTarget, iSeekRequest, iSeekApplied;
 };
 class CWritableIndexedBitmap;
 
@@ -45,7 +47,7 @@ public:
     TInt Present();
     void SetVideoVisible(TBool aVisible);
     void SetBlackBorders(TBool aEnabled);
-    void SetPanelAnchor(TUint aAnchor);
+    void SetPanelAnchor(TViewOptions& aOptions);
     TBool HasFocusGroup(TInt aGroup);
     TInt PresentFastIndexed(const TUint8* aData, TUint aBytes, TUint aStride,
                             TViewOptions& aOptions);
@@ -96,6 +98,7 @@ private:
     TUint iDirectLcdFrames, iLcdVerificationFailures;
     TPoint iPointerDown, iDragStart;
     volatile TInt* iZoom;
+    TViewOptions* iViewOptions;
     TInt iAppliedZoom, iPreviousZoom;
     TBool iDragging, iDocked;
     TUint8 iPaletteIndex[PaletteEntries];

@@ -128,7 +128,7 @@ class CCinemaView : public CCoeControl, public MCoeControlObserver
 public:
     CCinemaView(CEikAppUi& aUi, cinema::TViewOptions& aOptions)
         : iUi(aUi), iOptions(aOptions), iSmallFont(0), iTitleFont(0), iVolume(100),
-          iZoom(cinema::EHalf), iState(0), iElapsed(0), iTotal(0), iClipSize(320, 240),
+          iZoom(cinema::EHalf), iState(0), iElapsed(0), iTotal(0), iDragRevision(0), iClipSize(320, 240),
           iDragging(EFalse), iVolumeDrag(EFalse)
     {
         for (TInt i = 0; i < 4; ++i)
@@ -214,6 +214,8 @@ public:
         DrawDeferred();
     }
 
+    TUint TotalSeconds() const { return iTotal; }
+
     TBool CanZoom(TInt aZoom) const
     {
         if (aZoom < cinema::EHalf || aZoom > cinema::EDouble)
@@ -225,14 +227,21 @@ public:
 
     void RefreshL(TBool aRunning)
     {
-        const TInt state = !aRunning ? 0 : (iOptions.iPaused ? 3 :
-            (iOptions.iPauseRequested ? 2 : 1));
-        const TUint elapsed = iOptions.iPlayedSeconds;
+        const TUint drag = iOptions.iCanvasDragRevision;
+        if (drag != iDragRevision)
+        {
+            const TUint anchor = iOptions.iCanvasDragAnchor;
+            iDragRevision = drag;
+            MovePanel(TPoint(anchor & 0xffff, anchor >> 16));
+        }
+        const TInt state = !aRunning ? 0 : (iOptions.iSeekRequest != iOptions.iSeekApplied ? 4 :
+            (iOptions.iPaused ? 3 : (iOptions.iPauseRequested ? 2 : 1)));
+        const TUint elapsed = iOptions.iPlayedSamples / 8000;
         if (state == iState && elapsed == iElapsed && iZoom == iOptions.iZoom)
             return;
         if (state != iState)
         {
-            const TPtrC text = state == 0 ? _L("Play") : (state == 1 ? _L("Pause") : _L("Resume"));
+            const TPtrC text = state == 0 ? _L("Play") : ((state == 1 || (state == 4 && !iOptions.iPauseRequested)) ? _L("Pause") : _L("Resume"));
             iButtons[1]->SetTextL(text);
             iButtons[1]->Label()->SetFont(iSmallFont);
             iButtons[1]->DrawDeferred();
@@ -331,6 +340,14 @@ private:
             iUi.HandleCommandL(ECinemaPlay);
         else if (aKey.iCode == EKeyEscape)
             iUi.HandleCommandL(ECinemaStop);
+        else if (aKey.iCode == EKeyUpArrow)
+            iUi.HandleCommandL(ECinemaVolumeUp);
+        else if (aKey.iCode == EKeyDownArrow)
+            iUi.HandleCommandL(ECinemaVolumeDown);
+        else if (aKey.iCode == EKeyLeftArrow)
+            iUi.HandleCommandL(ECinemaSeekBack);
+        else if (aKey.iCode == EKeyRightArrow)
+            iUi.HandleCommandL(ECinemaSeekForward);
         else
             return EKeyWasNotConsumed;
         return EKeyWasConsumed;
@@ -385,7 +402,7 @@ private:
         gc.DiscardFont();
 
         gc.UseFont(iSmallFont);
-        const TPtrC states[] = { _L("Ready"), _L("Playing"), _L("Pausing"), _L("Paused") };
+        const TPtrC states[] = { _L("Ready"), _L("Playing"), _L("Pausing"), _L("Paused"), _L("Seeking") };
         const TPtrC zooms[] = { _L("0.5:1"), _L("1:1"), _L("2:1"), _L("Full screen"), _L("Fast full screen") };
         TBuf<45> status(states[iState]);
         status.Append(_L("  |  "));
@@ -430,7 +447,7 @@ private:
     CFont* iSmallFont;
     CFont* iTitleFont;
     TInt iVolume, iZoom, iState;
-    TUint iElapsed, iTotal;
+    TUint iElapsed, iTotal, iDragRevision;
     TSize iClipSize;
     TRect iWorkArea;
     TPoint iDragOffset;
@@ -445,12 +462,12 @@ public:
     {
         BaseConstructL();
         iTrace.Replace(iEikonEnv->FsSession(), _L("C:\\CinemaUi.txt"), EFileWrite);
-        Trace(iTrace, _L8("ui_version"), 304);
+        Trace(iTrace, _L8("ui_version"), 305);
         User::LeaveIfError(iOptions.CreateGlobal(cinema::KViewOptions, 4096, 4096));
         Options().iZoom = cinema::EHalf;
         Options().iVolume = 100;
         Options().iPauseRequested = EFalse;
-        Options().iBlackBorders = EFalse;
+        Options().iBlackBorders = ETrue;
         iUnmutedVolume = 100;
         Options().iForegroundGroup = iEikonEnv->RootWin().Identifier();
         Options().iVisibilityRequest = 0;
@@ -462,7 +479,7 @@ public:
         AddToStackL(iView);
         iViewOnStack = ETrue;
         iRefresh = CPeriodic::NewL(CActive::EPriorityLow);
-        iRefresh->Start(200000, 200000, TCallBack(Refresh, this));
+        iRefresh->Start(40000, 40000, TCallBack(Refresh, this));
     }
 
     ~CCinemaUi()
@@ -527,6 +544,8 @@ private:
             break;
         case ECinemaZoomIn: StepZoom(1); break;
         case ECinemaZoomOut: StepZoom(-1); break;
+        case ECinemaSeekBack: Seek(-5); break;
+        case ECinemaSeekForward: Seek(5); break;
         case ECinemaVolumeDown: SetVolume(Options().iVolume - 10); break;
         case ECinemaVolumeUp: SetVolume(Options().iVolume + 10); break;
         case ECinemaMute: SetVolume(Options().iVolume ? 0 : iUnmutedVolume); break;
@@ -625,6 +644,25 @@ private:
                     Options().iBlackBorders ? _L("Black borders: On") : _L("Black borders: Off"));
         }
         WatchMenuClose();
+    }
+
+    void Seek(TInt aDelta)
+    {
+        if (!iProcess->Running())
+            return;
+        const TUint total = iView->TotalSeconds();
+        const TUint position = Options().iSeekRequest != Options().iSeekApplied ?
+            Options().iSeekTarget : Options().iPlayedSamples;
+        const TUint limit = total && total <= KMaxTInt / 8000 ? total * 8000 - 1 : KMaxTInt;
+        const TUint start = position < limit ? position : limit;
+        const TUint step = (aDelta < 0 ? -aDelta : aDelta) * 8000;
+        const TUint target = aDelta < 0 ? (start < step ? 0 : start - step) :
+            (limit - start < step ? limit : start + step);
+        if (target == position)
+            return;
+        Options().iSeekTarget = target;
+        Options().iSeekRequest = Options().iSeekRequest + 1;
+        Trace(iTrace, _L8("seek_requested_samples"), target);
     }
 
     TBool StepZoom(TInt aDirection)
@@ -747,7 +785,9 @@ private:
         iMenuResume->Cancel();
         Options().iPauseRequested = EFalse;
         Options().iPaused = EFalse;
-        Options().iPlayedSeconds = 0;
+        Options().iPlayedSamples = 0;
+        Options().iSeekTarget = 0;
+        Options().iSeekRequest = Options().iSeekApplied = 0;
         Options().iVisibilityRequest = 0;
         Options().iVisibilityApplied = 0;
         if (Options().iZoom == cinema::EFastFull)

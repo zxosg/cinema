@@ -646,3 +646,31 @@ after selecting a clip. Its trace stopped at `display_metadata`, before
 even for shorter filenames. Restore the bounded descriptor copy from the
 previous build. Reopen a short filename and check that metadata appears
 and playback starts. Verify that long filenames are clipped in the panel.
+
+## Cinema 0.3.5 canvas dragging and five-second seeking
+
+The user confirmed that 0.3.4 opens files successfully. The 0.3.5 build
+makes the docked canvas draggable, enables black borders by default,
+and adds the arrow keys for volume and seeking. Seeking uses the same
+8 kHz sample target for audio and video. Forward seeks continue decoding
+from the current Cinepak state when possible. Backward seeks reconstruct
+that state from the start in batches while servicing menu and window
+requests. The device latency of reconstruction is unmeasured.
+
+1. Drag the canvas at 0.5:1 and 1:1, including toward the edges. Compare
+   with dragging the title bar and check the canvas remains docked.
+2. Open a widescreen clip in full screen and check for black borders
+   without enabling the option manually. Switch apps to check the borders
+   disappear with the playback window.
+3. Press Up and Down during playback and check the percentage and audible
+   response. Try Right and Left within the first minute, near the end, and
+   while paused. Use the flash/tone fixture to check A/V sync after seeking.
+   Confirm that repeated seeks, Stop during a seek, and resuming from a
+   paused seek work. The UI logs requested sample positions and the worker
+   logs completed seeks.
+4. Repeat the 12/15 fps runs without seeking before proceeding to playlist
+   integration.
+
+The ER5 ARM build and all 11 host tests passed. PLPTools verified
+`C:\Cinema-0.3.5.sis` byte for byte. Canvas dragging, the default black
+borders and seek behavior are pending device checks.

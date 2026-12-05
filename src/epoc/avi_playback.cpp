@@ -39,10 +39,11 @@ public:
         : iFile(aFile), iStats(aStats), iVideoSource(aFile), iAudioSource(aFile),
           iDisplay(0), iOptions(0), iAudio(0), iTimer(0), iFrame(0), iPacket(0), iStride(0),
           iFrameBytes(0), iAudioOffset(0), iAudioLeft(0), iBlockAlign(0), iQueued(0),
-          iStartTick(0), iLastAdvance(0), iDrainTick(0), iPauseTick(0), iError(KErrNone),
+          iSegmentPlayed(0), iSegmentAccepted(0), iSeekBase(0), iSeekSerial(0),
+          iSeekTarget(0), iSeekSkip(0), iStartTick(0), iLastAdvance(0), iDrainTick(0), iPauseTick(0), iError(KErrNone),
           iFormat(PcmSigned16LE), iAudioEnd(EFalse), iAudioPending(EFalse),
           iAudioDrained(EFalse), iVideoEnd(EFalse), iStaged(EFalse), iDeferredUpload(EFalse),
-          iPaused(EFalse), iFocusHidden(EFalse)
+          iPaused(EFalse), iFocusHidden(EFalse), iSeeking(EFalse), iSeekFrameReady(EFalse)
     {
     }
 
@@ -109,9 +110,7 @@ public:
                                           iOptions ? &iOptions->iZoom : 0);
         if (iOptions)
             UpdateVideoVisibility();
-        if (iDecoder.ResetIndexed(iFrame, iFrameBytes, format.width, format.height, iStride,
-                                  iDisplay->PaletteIndex(), CIndexedDisplay::PaletteEntries) != CinepakOk)
-            User::Leave(KErrNotSupported);
+        ResetVideoDecoderL();
         Mark(TPlaybackStats::EAudio, aTrace, aContext);
         iAudio = CPcmAudio::NewL(*this, iStats.iLastVolume);
         iTimer = CPeriodic::NewL(CActive::EPriorityLow);
@@ -149,6 +148,31 @@ private:
             aTrace(aContext, aStage);
     }
 
+    void ResetVideoDecoderL()
+    {
+        const AviFormat& format = iVideoReader.Format();
+        if (iDecoder.ResetIndexed(iFrame, iFrameBytes, format.width, format.height, iStride,
+                                  iDisplay->PaletteIndex(), CIndexedDisplay::PaletteEntries) != CinepakOk)
+            User::Leave(KErrNotSupported);
+    }
+
+    void NextAudioPacketL()
+    {
+        AviPacket packet;
+        const AviResult result = iAudioReader.Next(packet);
+        if (result == AviEnd)
+        {
+            iAudioEnd = ETrue;
+            return;
+        }
+        CheckAviL(result);
+        if (packet.kind == AviAudio)
+        {
+            iAudioOffset = packet.offset;
+            iAudioLeft = packet.size;
+        }
+    }
+
     // The cursors advance independently so a future video deadline never
     // blocks refill of audio from the interleaved file.
     void FeedAudioL()
@@ -159,18 +183,9 @@ private:
         {
             if (!iAudioLeft)
             {
-                AviPacket packet;
-                const AviResult result = iAudioReader.Next(packet);
-                if (result == AviEnd)
-                {
-                    iAudioEnd = ETrue;
-                    break;
-                }
-                CheckAviL(result);
-                if (packet.kind != AviAudio || !packet.size)
+                NextAudioPacketL();
+                if (!iAudioLeft)
                     continue;
-                iAudioOffset = packet.offset;
-                iAudioLeft = packet.size;
             }
 
             const TUint room = capacity - length;
@@ -183,7 +198,7 @@ private:
         if (!length)
             return;
         const TUint samples = length / iBlockAlign;
-        if (samples > KMaxSamples - iQueued)
+        if (samples > KMaxSamples - iSeekBase - iQueued)
             User::Leave(KErrOverflow);
         const TUint volume = iOptions ? iOptions->iVolume : 100;
         if (volume != iStats.iLastVolume)
@@ -205,6 +220,7 @@ private:
             return;
         }
         iStats.iAudioAccepted += aSamples;
+        iSegmentAccepted += aSamples;
         if (PauseRequested())
             return;
         TRAPD(error, FeedAudioL());
@@ -260,32 +276,33 @@ private:
             // Decompose the product to keep the arithmetic within 32 bits.
             const TUint elapsed = now - iDrainTick;
             const TUint perTickCeil = (iStats.iTickUs + 124) / 125;
-            if (elapsed > (KMaxSamples - iStats.iAudioPlayed) / perTickCeil)
+            if (elapsed > (KMaxSamples - iSeekBase - iSegmentPlayed) / perTickCeil)
                 User::Leave(KErrOverflow);
             const TUint remainder = iStats.iTickUs % 125;
             const TUint tail = elapsed * (iStats.iTickUs / 125) +
                 (elapsed / 125) * remainder + ((elapsed % 125) * remainder) / 125;
-            return iStats.iAudioPlayed + tail;
+            return iSeekBase + iSegmentPlayed + tail;
         }
 
         const TInt samples = iAudio->SamplesPlayed();
         User::LeaveIfError(samples);
         const TUint played = samples;
-        if (played < iStats.iAudioPlayed || played > iQueued)
+        if (played < iSegmentPlayed || played > iQueued)
             User::Leave(KErrCorrupt);
-        if (played != iStats.iAudioPlayed)
+        if (played != iSegmentPlayed)
         {
-            iStats.iAudioPlayed = played;
+            iStats.iAudioPlayed += played - iSegmentPlayed;
+            iSegmentPlayed = played;
             iLastAdvance = now;
         }
-        if (iAudioEnd && !iAudioPending && played == iStats.iAudioAccepted)
+        if (iAudioEnd && !iAudioPending && played == iSegmentAccepted)
         {
             iAudioDrained = ETrue;
             iDrainTick = now;
         }
         else if (now - iLastAdvance > 3000000U / iStats.iTickUs)
             User::Leave(KErrTimedOut);
-        return played;
+        return iSeekBase + played;
     }
 
     void AdvanceDeadlineL()
@@ -363,16 +380,113 @@ private:
         }
         iFocusHidden = unfocused;
         const TBool hidden = unfocused || (request & 1);
-        iDisplay->SetPanelAnchor(iOptions->iPanelAnchor);
+        iDisplay->SetPanelAnchor(*iOptions);
         iDisplay->SetVideoVisible(!hidden);
         iDisplay->SetBlackBorders(iOptions->iBlackBorders);
         iOptions->iVisibilityApplied = request;
         return hidden;
     }
 
+    void BeginSeekL(TUint aSerial)
+    {
+        iSeekSerial = aSerial;
+        iSeekTarget = iOptions->iSeekTarget;
+        if (iSeekTarget > KMaxSamples)
+            User::Leave(KErrArgument);
+        iAudio->Stop();
+        iAudioPending = iAudioEnd = iAudioDrained = EFalse;
+        iQueued = iSegmentPlayed = iSegmentAccepted = 0;
+        iAudioLeft = 0;
+        CheckAviL(iAudioReader.Open(iAudioSource));
+
+        if (iSeekTarget < iVideoClock.Deadline() || iVideoEnd)
+        {
+            CheckAviL(iVideoReader.Open(iVideoSource));
+            const AviFormat& format = iVideoReader.Format();
+            if (!iVideoClock.Reset(format.videoRate, format.videoScale))
+                User::Leave(KErrCorrupt);
+            ResetVideoDecoderL();
+            iVideoEnd = iStaged = EFalse;
+        }
+        iSeeking = ETrue;
+        iSeekFrameReady = EFalse;
+    }
+
+    void SeekStepL(TBool aHidden)
+    {
+        if (!iSeekFrameReady)
+        {
+            // Yield between batches to service visibility, pointer and seek requests.
+            for (TInt frame = 0; frame < 4; ++frame)
+            {
+                if (!iStaged)
+                {
+                    ReadVideoL();
+                    iStaged = !iVideoEnd;
+                }
+                if (iVideoEnd)
+                {
+                    if (!iVideoClock.Deadline())
+                        User::Leave(KErrCorrupt);
+                    iSeekTarget = iVideoClock.Deadline() - 1;
+                    iSeekFrameReady = ETrue;
+                    break;
+                }
+                if (iVideoClock.At(iSeekTarget) != PlaybackClock::Drop)
+                {
+                    iSeekFrameReady = ETrue;
+                    break;
+                }
+                AdvanceDeadlineL();
+            }
+            if (!iSeekFrameReady)
+                return;
+            iSeekSkip = iSeekTarget * iBlockAlign;
+        }
+
+        for (TInt packet = 0; iSeekSkip && !iAudioEnd && packet < 64; ++packet)
+        {
+            if (!iAudioLeft)
+                NextAudioPacketL();
+            const TUint take = iAudioLeft < iSeekSkip ? iAudioLeft : iSeekSkip;
+            iAudioLeft -= take;
+            iAudioOffset += take;
+            iSeekSkip -= take;
+        }
+        if (iSeekSkip && !iAudioEnd)
+            return;
+
+        if (!aHidden && !UpdateVideoVisibility())
+        {
+            UploadL();
+            PresentFrameL();
+            ++iStats.iFramesPresented;
+        }
+        if (!iVideoEnd)
+            AdvanceDeadlineL();
+        iSeekBase = iSeekTarget;
+        iLastAdvance = User::TickCount();
+        iPaused = PauseRequested();
+        iPauseTick = iLastAdvance;
+        if (!iPaused && !iAudioEnd)
+            FeedAudioL();
+        iOptions->iPaused = iPaused;
+        iOptions->iPlayedSamples = iSeekBase;
+        iOptions->iSeekApplied = iSeekSerial;
+        iSeeking = EFalse;
+        ++iStats.iSeekCount;
+    }
+
     void PumpL()
     {
         const TBool hidden = UpdateVideoVisibility();
+        if (iOptions && iOptions->iSeekRequest != iSeekSerial)
+            BeginSeekL(iOptions->iSeekRequest);
+        if (iSeeking)
+        {
+            SeekStepL(hidden);
+            return;
+        }
         const TBool pause = PauseRequested();
         if (iPaused)
         {
@@ -390,8 +504,8 @@ private:
 
         TUint samples = ClockL();
         if (iOptions)
-            iOptions->iPlayedSeconds = samples / 8000;
-        if (pause && !iAudioPending && iStats.iAudioPlayed == iStats.iAudioAccepted)
+            iOptions->iPlayedSamples = samples;
+        if (pause && !iAudioPending && iSegmentPlayed == iSegmentAccepted)
         {
             iPaused = ETrue;
             iOptions->iPaused = ETrue;
@@ -399,7 +513,7 @@ private:
             ++iStats.iPauseCount;
             return;
         }
-        if (!iAudioEnd && iStats.iAudioAccepted && samples == iStats.iAudioAccepted)
+        if (!iAudioEnd && iSegmentAccepted && iSegmentPlayed == iSegmentAccepted)
             ++iStats.iAudioEmptyObservations;
 
         if (!iVideoEnd && !iStaged)
@@ -479,12 +593,13 @@ private:
     TUint8 iPcm[2 * CPcmAudio::SamplesPerBuffer];
     TUint iStride, iFrameBytes;
     AviOffset iAudioOffset, iAudioLeft;
-    TUint iBlockAlign, iQueued;
+    TUint iBlockAlign, iQueued, iSegmentPlayed, iSegmentAccepted;
+    TUint iSeekBase, iSeekSerial, iSeekTarget, iSeekSkip;
     TUint iStartTick, iLastAdvance, iDrainTick, iPauseTick;
     TInt iError;
     PcmFormat iFormat;
     TBool iAudioEnd, iAudioPending, iAudioDrained, iVideoEnd, iStaged, iDeferredUpload;
-    TBool iPaused, iFocusHidden;
+    TBool iPaused, iFocusHidden, iSeeking, iSeekFrameReady;
 };
 }
 

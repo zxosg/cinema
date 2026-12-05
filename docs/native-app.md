@@ -75,6 +75,15 @@ driver's volume capabilities, mode, value and last set status.
 ## Full-screen black borders
 
 **Zoom → Black borders** toggles a black background behind full-screen video.
-The menu shows the current On or Off state. It starts Off each time Cinema
+The menu shows the current On or Off state. It starts On each time Cinema
 opens. Use **Full screen** with a widescreen clip to see the top and bottom
 borders. A clip that fills the screen has no unused area to cover.
+
+## Canvas dragging and keyboard seeking
+
+Drag the video or the Cinema title bar to move the docked pair. While
+the player has focus, Up and Down adjust volume by 10 percentage points.
+Left and Right seek backward and forward by five seconds. The target is
+clamped to the clip boundaries. Seeking while paused updates the target
+frame and stays paused. Backward seeks may take longer on long clips
+because Cinema rebuilds the Cinepak decoder state from the beginning.

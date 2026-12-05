@@ -17,7 +17,7 @@ struct TPlaybackStats
     TUint iDecodeTicks, iUploadTicks, iPresentTicks, iElapsedTicks, iDirectDoubleUploads;
     TUint iPartialPresents, iUnchangedPresents;
     TUint iDirectLcdFrames, iLcdVerificationFailures;
-    TUint iFocusHides, iPauseCount, iVolumeChanges, iLastVolume;
+    TUint iFocusHides, iPauseCount, iSeekCount, iVolumeChanges, iLastVolume;
     TInt iDriverVolumeCaps, iDriverVolumeMax, iDriverVolumeStatus;
     TInt iDriverVolumeMode, iDriverVolumeValue;
     TUint iVideoReadTicks, iVideoReadCalls, iVideoCachedBytes;

@@ -53,6 +53,7 @@ static void PlayFileL(RFs& fs, RFile& log)
     Trace(log, _L8("audio_played"), stats.iAudioPlayed);
     Trace(log, _L8("focus_hides"), stats.iFocusHides);
     Trace(log, _L8("pause_count"), stats.iPauseCount);
+    Trace(log, _L8("seek_count"), stats.iSeekCount);
     Trace(log, _L8("volume_changes"), stats.iVolumeChanges);
     Trace(log, _L8("volume_final"), stats.iLastVolume);
     Trace(log, _L8("driver_volume_caps"), stats.iDriverVolumeCaps);
@@ -73,7 +74,7 @@ static void RunL()
     RFile log;
     log.Replace(fs, _L("C:\\CinemaWorker.txt"), EFileWrite);
     CleanupClosePushL(log);
-    Trace(log, _L8("worker_version"), 304);
+    Trace(log, _L8("worker_version"), 305);
     TRAPD(result, PlayFileL(fs, log));
     Trace(log, _L8("worker_result"), result);
     CleanupStack::PopAndDestroy(2); // log, fs
