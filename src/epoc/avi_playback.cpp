@@ -113,7 +113,7 @@ public:
                                   iDisplay->PaletteIndex(), CIndexedDisplay::PaletteEntries) != CinepakOk)
             User::Leave(KErrNotSupported);
         Mark(TPlaybackStats::EAudio, aTrace, aContext);
-        iAudio = CPcmAudio::NewL(*this);
+        iAudio = CPcmAudio::NewL(*this, iStats.iLastVolume);
         iTimer = CPeriodic::NewL(CActive::EPriorityLow);
 
         Mark(TPlaybackStats::EPrime, aTrace, aContext);
@@ -131,6 +131,11 @@ public:
         CActiveScheduler::Start();
         iStats.iElapsedTicks = User::TickCount() - iStartTick;
         iTimer->Cancel();
+        iStats.iDriverVolumeCaps = iAudio->VolumeCaps();
+        iStats.iDriverVolumeMax = iAudio->MaxDriverVolume();
+        iStats.iDriverVolumeStatus = iAudio->DriverVolumeStatus();
+        iStats.iDriverVolumeMode = iAudio->DriverVolumeMode();
+        iStats.iDriverVolumeValue = iAudio->DriverVolumeValue();
         iAudio->Stop();
         User::LeaveIfError(iError);
         Mark(TPlaybackStats::EDrained, aTrace, aContext);
@@ -186,10 +191,7 @@ private:
             ++iStats.iVolumeChanges;
             iStats.iLastVolume = volume;
         }
-        // Use a wider audible range for the volume steps. PCM scaling
-        // remains independent of the system-wide speaker volume.
-        const TUint gain = (volume * volume + 50) / 100;
-        User::LeaveIfError(iAudio->Submit(iFormat, TPtrC8(iPcm, length), gain));
+        User::LeaveIfError(iAudio->Submit(iFormat, TPtrC8(iPcm, length), volume));
         iAudioPending = ETrue;
         iQueued += samples;
     }
@@ -357,7 +359,7 @@ private:
         {
             ++iStats.iFocusHides;
             if (iOptions->iZoom == EFastFull)
-                iOptions->iZoom = ENative;
+                iOptions->iZoom = EHalf;
         }
         iFocusHidden = unfocused;
         const TBool hidden = unfocused || (request & 1);

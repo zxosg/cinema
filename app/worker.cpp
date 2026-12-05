@@ -55,6 +55,11 @@ static void PlayFileL(RFs& fs, RFile& log)
     Trace(log, _L8("pause_count"), stats.iPauseCount);
     Trace(log, _L8("volume_changes"), stats.iVolumeChanges);
     Trace(log, _L8("volume_final"), stats.iLastVolume);
+    Trace(log, _L8("driver_volume_caps"), stats.iDriverVolumeCaps);
+    Trace(log, _L8("driver_volume_max"), stats.iDriverVolumeMax);
+    Trace(log, _L8("driver_volume_status"), stats.iDriverVolumeStatus);
+    Trace(log, _L8("driver_volume_mode"), stats.iDriverVolumeMode);
+    Trace(log, _L8("driver_volume_value"), stats.iDriverVolumeValue);
     CActiveScheduler::Install(0);
     CleanupStack::PopAndDestroy(3); // scheduler, options, input
     User::LeaveIfError(result);
@@ -68,7 +73,7 @@ static void RunL()
     RFile log;
     log.Replace(fs, _L("C:\\CinemaWorker.txt"), EFileWrite);
     CleanupClosePushL(log);
-    Trace(log, _L8("worker_version"), 300);
+    Trace(log, _L8("worker_version"), 301);
     TRAPD(result, PlayFileL(fs, log));
     Trace(log, _L8("worker_result"), result);
     CleanupStack::PopAndDestroy(2); // log, fs

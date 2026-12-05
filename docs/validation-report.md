@@ -581,3 +581,22 @@ was not tested.
 The Synology ER5 ARM build passed at `-O2`, all 11 host tests passed,
 and PLPTools verified `C:\Cinema-0.3.0.sis` byte for byte. The new
 controls and focus behavior remain to be confirmed on-device.
+
+## Cinema 0.3.1 compact layout and native volume
+
+The user confirmed that 0.3.0 fixed application switching and that pause
+worked. Volume was still too low. PatiSonic's log showed the netBook
+accepted numeric driver volume with a maximum value of 7. The test
+`output.avi` measured -13.5 dBFS mean with peaks at 0 dBFS on the host.
+
+On 0.3.1, verify the controls fit in the compact panel and a 320×240
+clip opens at 160×120 next to it. Try 100% and compare audibly with a
+lower setting and mute. Finish a run at 100% and check for
+`driver_volume_max=7`, `driver_volume_status=0`,
+`driver_volume_mode=4` and `driver_volume_value=7` on this netBook.
+Check that pause/resume and switching away from the small view still
+work, and that menu dismissal restores fast playback at the small zoom.
+
+The 0.3.1 ARM build passed at `-O2`, all 11 host tests passed, and
+PLPTools verified `C:\Cinema-0.3.1.sis` byte for byte. The new panel
+and Cinema's driver volume on this device remain to be checked.

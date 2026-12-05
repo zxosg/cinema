@@ -82,12 +82,10 @@ void CIndexedDisplay::ConstructL(TSetupTrace aTrace, TAny* aContext, volatile TI
 
     if (iZoom)
     {
-        // The player window is in a separate, foreground group. Keep it
-        // entirely in the right half so it cannot cover the left File menu.
+        // Position the worker's video window beside the EIKON controls.
         if (iSize.iWidth > screenSize.iWidth / 2)
             User::Leave(KErrNotSupported);
-        iOrigin = TPoint(screenSize.iWidth - iSize.iWidth,
-                         (screenSize.iHeight - iSize.iHeight) / 2);
+        iOrigin = TPoint(Min(KControlPanelWidth + 8, screenSize.iWidth - iSize.iWidth), 8);
     }
 
     // R5 window client handles bind to the session's command buffer.
@@ -341,8 +339,7 @@ TInt CIndexedDisplay::ApplyZoom()
         iOrigin = TPoint((iScreenSize.iWidth - size.iWidth) / 2,
                          (iScreenSize.iHeight - size.iHeight) / 2);
     else if (iAppliedZoom == EFull || iAppliedZoom == EFastFull || iAppliedZoom == EDouble)
-        iOrigin = TPoint(iScreenSize.iWidth - size.iWidth,
-                         (iScreenSize.iHeight - size.iHeight) / 2);
+        iOrigin = TPoint(Min(KControlPanelWidth + 8, iScreenSize.iWidth - size.iWidth), 8);
     ClampOrigin();
     const TInt error = iWindow->SetExtentErr(iOrigin, iDrawSize);
     if (error != KErrNone)
@@ -494,7 +491,7 @@ TInt CIndexedDisplay::PresentFastIndexed(const TUint8* aData, TUint aBytes,
     if (!CanWriteLcd(aOptions))
     {
         if (aOptions.iZoom == EFastFull && !(aOptions.iVisibilityRequest & 1))
-            aOptions.iZoom = ENative;
+            aOptions.iZoom = EHalf;
         iVerifiedLcd = 0;
         return PresentIndexedFallback(aData, aBytes, aStride);
     }

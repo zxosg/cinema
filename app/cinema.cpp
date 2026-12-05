@@ -6,6 +6,7 @@
 #include <eikenv.h>
 #include <eikmenub.h>
 #include <eikcmbut.h>
+#include <eiklabel.h>
 #include "avi.h"
 #include "view_options.h"
 #include "trace.h"
@@ -123,17 +124,31 @@ private:
 class CCinemaView : public CCoeControl, public MCoeControlObserver
 {
 public:
-    explicit CCinemaView(CEikAppUi& aUi) : iUi(aUi) {}
+    explicit CCinemaView(CEikAppUi& aUi)
+        : iUi(aUi), iSmallFont(0), iTitleFont(0), iVolume(100)
+    {
+        for (TInt i = 0; i < 7; ++i)
+            iButtons[i] = 0;
+    }
     ~CCinemaView()
     {
         for (TInt i = 0; i < 7; ++i)
             delete iButtons[i];
+        if (iTitleFont)
+            iCoeEnv->ReleaseScreenFont(iTitleFont);
+        if (iSmallFont)
+            iCoeEnv->ReleaseScreenFont(iSmallFont);
     }
 
     void ConstructL(const TRect& aRect)
     {
         CreateWindowL();
-        SetRectL(aRect);
+        TFontSpec small(_L("Arial"), 6 * 20);
+        iSmallFont = iCoeEnv->CreateScreenFontL(small);
+        TFontSpec title(_L("Arial"), 8 * 20);
+        title.iFontStyle.SetStrokeWeight(EStrokeWeightBold);
+        iTitleFont = iCoeEnv->CreateScreenFontL(title);
+        SetRectL(TRect(aRect.iTl, TSize(cinema::KControlPanelWidth, GridY(91))));
         const TPtrC labels[] = { _L("Open"), _L("Play/Pause"), _L("Stop"), _L("Zoom"),
                                 _L("Vol -"), _L("Vol +"), _L("Mute") };
         for (TInt i = 0; i < 7; ++i)
@@ -142,11 +157,21 @@ public:
             iButtons[i]->SetContainerWindowL(*this);
             iButtons[i]->SetObserver(this);
             iButtons[i]->SetNonFocusing();
+            iButtons[i]->SetBehavior(EEikButtonStaysClear);
             iButtons[i]->SetTextL(labels[i]);
-            iButtons[i]->SetRectL(TRect(TPoint(8 + 69 * (i % 4), 96 + 32 * (i / 4)), TSize(64, 28)));
+            iButtons[i]->Label()->SetFont(iSmallFont);
+            const TInt column = 2 + 62 * (i % 4);
+            const TInt row = 52 + 19 * (i / 4);
+            iButtons[i]->SetRectL(GridRect(column, row, column + 60, row + 18));
             iButtons[i]->ActivateL();
         }
         ActivateL();
+    }
+
+    void SetVolume(TInt aVolume)
+    {
+        iVolume = aVolume;
+        DrawDeferred();
     }
 
     void SetClip(const TDesC& aName, const cinema::AviFormat& aFormat, RFile& aTrace)
@@ -189,25 +214,59 @@ private:
                 iUi.HandleCommandL(commands[i]);
     }
 
+    TInt GridY(TInt aY) const
+    {
+        const TInt extra = Max(0, iSmallFont->HeightInPixels() - 10);
+        return aY + (aY < 15 ? extra * aY / 15 : extra + extra * (aY - 15) / 12);
+    }
+
+    TRect GridRect(TInt aLeft, TInt aTop, TInt aRight, TInt aBottom) const
+    {
+        return TRect(aLeft, GridY(aTop), aRight, GridY(aBottom));
+    }
+
+    void DrawRow(CWindowGc& aGc, const TDesC& aText, TInt aTop) const
+    {
+        const TInt baseline = iSmallFont->AscentInPixels() +
+            Max(0, (GridY(aTop + 12) - GridY(aTop) - iSmallFont->HeightInPixels()) / 2);
+        aGc.DrawText(aText, GridRect(5, aTop, cinema::KControlPanelWidth - 4, aTop + 12),
+                     baseline, CGraphicsContext::ELeft, 0);
+    }
+
     void Draw(const TRect&) const
     {
         CWindowGc& gc = SystemGc();
+        gc.SetBrushColor(TRgb(255, 255, 255));
         gc.Clear();
-        gc.UseFont(iCoeEnv->NormalFont());
-        gc.DrawText(_L("Cinema"), TPoint(8, 18));
+        gc.SetBrushStyle(CGraphicsContext::ESolidBrush);
+        gc.SetBrushColor(TRgb(187, 220, 247));
+        gc.DrawRect(GridRect(0, 0, cinema::KControlPanelWidth, 15));
+        gc.SetBrushStyle(CGraphicsContext::ENullBrush);
+        gc.UseFont(iTitleFont);
+        gc.DrawText(_L("Cinema"), TPoint(4, iTitleFont->AscentInPixels() + 1));
+        gc.DiscardFont();
+
+        gc.UseFont(iSmallFont);
+        TBuf<20> volume;
+        volume.Format(_L("Volume %d%%"), iVolume);
+        gc.DrawText(volume, GridRect(110, 0, cinema::KControlPanelWidth - 4, 15),
+                    iSmallFont->AscentInPixels() + 2, CGraphicsContext::ERight, 0);
         if (iName.Length())
         {
-            gc.DrawText(iName, TRect(8, 24, 305, 46), 16);
-            gc.DrawText(iDetails, TPoint(8, 62));
-            gc.DrawText(iSound, TPoint(8, 82));
+            DrawRow(gc, iName, 15);
+            DrawRow(gc, iDetails, 27);
+            DrawRow(gc, iSound, 39);
         }
         else
-            gc.DrawText(_L("Open a Cinepak AVI"), TPoint(8, 44));
+            DrawRow(gc, _L("Open a Cinepak AVI"), 15);
         gc.DiscardFont();
     }
 
     CEikAppUi& iUi;
     CEikCommandButton* iButtons[7];
+    CFont* iSmallFont;
+    CFont* iTitleFont;
+    TInt iVolume;
     TBuf<96> iName, iDetails, iSound;
 };
 
@@ -218,9 +277,9 @@ public:
     {
         BaseConstructL();
         iTrace.Replace(iEikonEnv->FsSession(), _L("C:\\CinemaUi.txt"), EFileWrite);
-        Trace(iTrace, _L8("ui_version"), 300);
+        Trace(iTrace, _L8("ui_version"), 301);
         User::LeaveIfError(iOptions.CreateGlobal(cinema::KViewOptions, 4096, 4096));
-        Options().iZoom = cinema::ENative;
+        Options().iZoom = cinema::EHalf;
         Options().iVolume = 100;
         Options().iPauseRequested = EFalse;
         iUnmutedVolume = 100;
@@ -292,7 +351,7 @@ private:
         if (Options().iVisibilityApplied == request)
             return;
         if (Options().iZoom == cinema::EFastFull)
-            Options().iZoom = cinema::ENative;
+            Options().iZoom = cinema::EHalf;
         for (TInt attempt = 0; Options().iVisibilityApplied != request && attempt < 30; ++attempt)
         {
             if (!iProcess->Running())
@@ -382,10 +441,7 @@ private:
         if (aVolume)
             iUnmutedVolume = aVolume;
         Trace(iTrace, _L8("volume_requested"), aVolume);
-        TBuf<32> message(_L("Volume "));
-        message.AppendNum(aVolume);
-        message.Append('%');
-        iEikonEnv->InfoMsg(message);
+        iView->SetVolume(aVolume);
     }
 
     void OpenL()
@@ -468,7 +524,7 @@ private:
         Options().iVisibilityRequest = 0;
         Options().iVisibilityApplied = 0;
         if (Options().iZoom == cinema::EFastFull)
-            Options().iZoom = cinema::ENative;
+            Options().iZoom = cinema::EHalf;
         TRAPD(error, iProcess->StartL(iInput));
         Trace(iTrace, _L8("start_status"), error);
         if (error != KErrNone)

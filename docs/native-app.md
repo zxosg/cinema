@@ -37,7 +37,7 @@ The left panel follows the PatiSonic layout pattern of track information above n
 
 - Drag the video with the pen while it is in a windowed zoom mode.
 - Choose **0.5:1**, **1:1**, **2:1** or **Full screen** from the Zoom menu. At 320×240, 2:1 and Full screen both fill the netBook's 640×480 LCD. Tap a full-display video to return to the previous smaller zoom.
-- **Vol −**, **Vol +** and **Mute** adjust Cinema's software volume from 0% to 100%. The already buffered audio can take a moment to reflect the change.
+- **Vol −**, **Vol +** and **Mute** adjust Cinema's volume from 0% to 100%. The already buffered audio can take a moment to reflect the change.
 
 Install [Cinema-AVI.sis](../artifacts/app/Cinema-AVI.sis) after installing Cinema to enable opening a supported AVI directly from System. The recognizer checks the container and stream formats before claiming the file. The recognizer is a separate package so it can also be removed independently.
 
@@ -46,7 +46,7 @@ Install [Cinema-AVI.sis](../artifacts/app/Cinema-AVI.sis) after installing Cinem
 During playback of a 320×240 clip, use **Zoom → Fast full screen (netBook)** to
 try direct LCD rendering. Tap the video to return to the previous smaller zoom.
 Opening the menu hides video while audio continues. Video resumes when the
-menu closes and Cinema has focus. Fast full screen resumes at 1:1 unless you
+menu closes and Cinema has focus. Fast full screen resumes at 0.5:1 unless you
 explicitly select the fast mode again.
 `C:\CinemaWorker.txt` reports `direct_lcd_frames` and
 `lcd_verification_failures` after the playback run.
@@ -58,4 +58,16 @@ explicitly select the fast mode again.
 - **Audio → Volume down / Volume up** adjusts Cinema's volume. **Mute/Unmute**
   or **Ctrl+M** toggles silence and restores the previous volume.
 - Switching apps hides Cinema's video window. Audio keeps playing. Switching
-  back from fast full screen restores the picture at 1:1.
+  back from fast full screen restores the picture at the small windowed zoom.
+
+## Cinema 0.3.1 compact layout and driver volume
+
+The control panel uses PatiSonic's 250-pixel width, 6-point Arial text,
+8-point bold title and a grid of native EIKON buttons. It shows the clip
+information and current volume. Video opens beside the panel at 0.5:1
+by default. Larger zooms and full screen are explicit choices. Leaving
+fast full screen for a menu or another app returns to 0.5:1.
+
+The Audio menu and volume buttons set the ER5 sound driver level where
+supported. Mute also sends A-law silence. The worker reports the
+driver's volume capabilities, mode, value and last set status.

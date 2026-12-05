@@ -21,7 +21,7 @@ class CPcmAudio : public CActive
 public:
     enum { SamplesPerBuffer = 800 };
     // Requires an installed active scheduler. Observer must outlive audio.
-    static CPcmAudio* NewL(MPcmAudioObserver& aObserver);
+    static CPcmAudio* NewL(MPcmAudioObserver& aObserver, TUint aVolume = 100);
     ~CPcmAudio();
 
     // Copies and converts the caller's mono 8 kHz PCM before returning.
@@ -32,11 +32,17 @@ public:
     // A canceled submission does not produce an observer callback.
     void Stop();
     TInt SamplesPlayed();
+    TInt VolumeCaps() { return iCaps().iVolume; }
+    TInt MaxDriverVolume() { return iCaps().iMaxVolume; }
+    TInt DriverVolumeStatus() const { return iVolumeStatus; }
+    TInt DriverVolumeMode() const { return iVolumeMode; }
+    TInt DriverVolumeValue() const { return iVolumeValue; }
     TInt DriverBufferBytes() const { return iBufferBytes; }
 
 private:
     explicit CPcmAudio(MPcmAudioObserver& aObserver);
-    void ConstructL();
+    void ConstructL(TUint aVolume);
+    void ApplyVolume(TUint aVolume);
     void RunL();
     void DoCancel();
 
@@ -44,6 +50,9 @@ private:
     RDevSound iSound;
     TBuf8<SamplesPerBuffer> iBuffer;
     TInt iBufferBytes;
+    TSoundCaps iCaps;
+    TUint iRequestedVolume;
+    TInt iVolumeStatus, iVolumeMode, iVolumeValue;
     TBool iOpen;
     TBool iPrepared;
 };

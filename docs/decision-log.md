@@ -78,3 +78,14 @@ stay at that point until Play/Pause is pressed again. Volume remains local
 to Cinema, with a quadratic gain curve so the low settings are easier to
 distinguish. Menu commands and keyboard shortcuts remain available with
 the playback window filling the display.
+
+## Cinema 0.3.1 sound level and compact controls
+
+PatiSonic's netBook log reported volume capability mask 0x1f and a numeric
+maximum of 7. PatiSonic set numeric level 4 at 54% with status zero.
+Cinema 0.3.0 changed only the PCM level. Use the same capability-led ER5
+volume configuration in Cinema and send unattenuated PCM at nonzero
+levels when the driver accepts the setting. Use the nearest supported
+preset when numeric volume is unavailable or rejected, and software
+attenuation when neither setting succeeds. Keep the player compact by
+adapting PatiSonic's native grid and font sizing and defaulting to 0.5:1.

@@ -5,6 +5,7 @@
 
 namespace cinema
 {
+enum { KControlPanelWidth = 250 };
 enum TZoom { EHalf, ENative, EDouble, EFull, EFastFull };
 struct TViewOptions
 {
