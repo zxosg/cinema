@@ -4,6 +4,7 @@
 #include <eikcmds.hrh>
 #include <eikdoc.h>
 #include <eikenv.h>
+#include <eikmenub.h>
 #include <eikcmbut.h>
 #include "avi.h"
 #include "view_options.h"
@@ -217,7 +218,7 @@ public:
     {
         BaseConstructL();
         iTrace.Replace(iEikonEnv->FsSession(), _L("C:\\CinemaUi.txt"), EFileWrite);
-        Trace(iTrace, _L8("ui_version"), 208);
+        Trace(iTrace, _L8("ui_version"), 209);
         User::LeaveIfError(iOptions.CreateGlobal(cinema::KViewOptions, 4096, 4096));
         Options().iZoom = cinema::ENative;
         Options().iVolume = 100;
@@ -227,10 +228,12 @@ public:
         iView = new(ELeave) CCinemaView(*this);
         iView->ConstructL(ClientRect());
         iProcess = new(ELeave) CPlayerProcess(*iEikonEnv, iTrace, *iView);
+        iMenuResume = CPeriodic::NewL(CActive::EPriorityLow);
     }
 
     ~CCinemaUi()
     {
+        delete iMenuResume;
         delete iProcess;
         delete iView;
         iOptions.Close();
@@ -299,28 +302,63 @@ private:
 
     void StopPlayback()
     {
+        iMenuResume->Cancel();
         TRAPD(result, HideVideoForUiL());
         Trace(iTrace, _L8("stop_handoff_status"), result);
         iProcess->Stop();
         iEikonEnv->InfoMsg(_L("Playback stopped"));
     }
 
+    void WatchMenuClose()
+    {
+        if (iProcess && iProcess->Running() && (Options().iVisibilityRequest & 1) &&
+            !iMenuResume->IsActive())
+            iMenuResume->Start(100000, 100000, TCallBack(CheckMenuClosed, this));
+    }
+
+    static TInt CheckMenuClosed(TAny* aContext)
+    {
+        return static_cast<CCinemaUi*>(aContext)->ResumeWhenMenuCloses();
+    }
+
+    TInt ResumeWhenMenuCloses()
+    {
+        if (!iProcess->Running())
+        {
+            iMenuResume->Cancel();
+            return 0;
+        }
+
+        CEikMenuBar* bar = MenuBar();
+        if ((bar && bar->IsVisible()) ||
+            iEikonEnv->WsSession().GetFocusWindowGroup() != Options().iForegroundGroup)
+            return 1;
+
+        RequestVisibility(ETrue);
+        Trace(iTrace, _L8("video_resumed_after_menu"));
+        iMenuResume->Cancel();
+        return 0;
+    }
+
     void DynInitMenuBarL(TInt aResourceId, CEikMenuBar* aMenuBar)
     {
         HideVideoForUiL();
         CEikAppUi::DynInitMenuBarL(aResourceId, aMenuBar);
+        WatchMenuClose();
     }
 
     void DynInitMenuPaneL(TInt aResourceId, CEikMenuPane* aMenuPane)
     {
         HideVideoForUiL();
         CEikAppUi::DynInitMenuPaneL(aResourceId, aMenuPane);
+        WatchMenuClose();
     }
 
     void SetZoom(TInt aMode)
     {
         Options().iZoom = aMode;
-        RequestVisibility(ETrue);
+        if (!iMenuResume->IsActive())
+            RequestVisibility(ETrue);
         Trace(iTrace, _L8("zoom_selected"), aMode);
         if (aMode != cinema::EFastFull)
         {
@@ -415,6 +453,7 @@ private:
 
     void Start()
     {
+        iMenuResume->Cancel();
         Options().iVisibilityRequest = 0;
         Options().iVisibilityApplied = 0;
         if (Options().iZoom == cinema::EFastFull)
@@ -431,6 +470,7 @@ private:
     }
 
     CPlayerProcess* iProcess;
+    CPeriodic* iMenuResume;
     CCinemaView* iView;
     RChunk iOptions;
     RFile iTrace;

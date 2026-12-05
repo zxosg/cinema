@@ -99,8 +99,10 @@ straight to the LCD when a frame is due on the audio-derived playback clock.
 The EIKON menu hooks request that the worker hide its Window Server window.
 The worker stops presenting, hides the window, and acknowledges that exact
 request after a Window Server round trip. The UI then redraws before EIKON
-shows its menu. Audio continues while video is hidden. Selecting a zoom or
-using the Zoom button resumes video. Focus loss while rendering directly
+shows its menu. Audio continues while video is hidden. A UI timer checks
+EIKON menu visibility and Window Server focus, then requests that the worker
+show video again. Fast full screen returns to 1:1 unless explicitly selected
+again. Focus loss while rendering directly
 switches to native zoom. On completion the worker hides its window before
 closing the session, and the UI explicitly redraws after the worker exits.
 Stop uses the menu handoff before terminating the worker. Keyboard focus does

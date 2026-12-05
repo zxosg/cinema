@@ -45,8 +45,8 @@ Install [Cinema-AVI.sis](../artifacts/app/Cinema-AVI.sis) after installing Cinem
 
 During playback of a 320×240 clip, use **Zoom → Fast full screen (netBook)** to
 try direct LCD rendering. Tap the video to return to the previous smaller zoom.
-Opening the menu hides video while audio continues. Select a zoom or press
-the Zoom button to show video again. Re-select the fast mode to resume direct
-LCD drawing.
+Opening the menu hides video while audio continues. Video resumes when the
+menu closes and Cinema has focus. Fast full screen resumes at 1:1 unless you
+explicitly select the fast mode again.
 `C:\CinemaWorker.txt` reports `direct_lcd_frames` and
 `lcd_verification_failures` after the playback run.

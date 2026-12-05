@@ -479,3 +479,18 @@ The Synology ER5 ARM build succeeded with `python3 app/build.py`. All 11
 host tests passed. PLPTools uploaded and verified `C:\Cinema-0.2.8.sis`
 byte for byte. The menu and end-of-playback redraw checks are pending on
 the netBook.
+
+## Cinema 0.2.9 menu dismissal
+
+On the original netBook, 0.2.8 kept the menu visible but left video hidden
+after menu dismissal until the user changed zoom or restarted playback.
+With 0.2.9, open and dismiss the menu using the 12 fps clip in both 1:1 and
+fast full screen. Allow a few seconds with the menu open. Confirm that
+video stays hidden while the menu is visible, then returns at the current
+playback position without a zoom change. Fast full screen should return
+at 1:1. Compare the transition with `video_resumed_after_menu` in the UI
+log and verify natural completion and Stop still restore the controls.
+
+The Synology ER5 ARM build passed, all 11 host tests passed, and PLPTools
+verified the byte-for-byte transfer of `C:\Cinema-0.2.9.sis`. Automatic
+resume after menu dismissal is pending confirmation on the netBook.
