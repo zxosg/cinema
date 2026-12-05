@@ -378,3 +378,17 @@ All ten host tests passed and the installer and matching display probe cross-bui
 | Full screen | 88.54 ms/frame | 86.59 ms/frame |
 
 Totals include upload, blit/flush and pixel readback. Upload alone took 23.11 ms at 2:1 and 21.81 ms at full screen, compared to 21.48 ms and 20.51 ms with scanlines. The slight total improvement does not establish a faster upload path. Blit/flush still accounts for roughly 64 ms per frame. The isolated path remains above the 83.3 ms budget for 12 fps before decoding or audio. Integrated playback is pending. [Direct probe log](../artifacts/netbook/direct-zoom-xhd1ihco/CinemaScaleDirect.txt)
+
+## Cinema 0.2.6 dirty-region blits
+
+The ARM app and probe cross-built on Synology. All eleven host tests passed, including accumulation of dirty bands across discarded presentations, repeat packets, and reset after presentation. PLPTools uploaded and read back `C:\Cinema-0.2.6.sis`.
+
+The netBook probe compared full and partial blits using the same two moving rectangles at 2:1, covering 8.33% of the image. Both passes sampled 47 pixel transitions across 48 frames. The partial path performed 48 region updates.
+
+| Operation | Full frame | Dirty regions |
+|---|---:|---:|
+| Upload | 23.76 ms/frame | 22.14 ms/frame |
+| Present and flush | 63.80 ms/frame | 14.00 ms/frame |
+| Total including readback | 87.89 ms/frame | 36.46 ms/frame |
+
+This is a 2.4× display speedup for sparse changes. Upload still stages the whole bitmap. Integrated AVI playback has not yet been measured with this version, and clips that change much of the screen will fall back to full-frame blits. The worker logs `partial_presents` and `unchanged_presents`. [NetBook log](../artifacts/netbook/dirty-zoom-_rqwqgao/CinemaScaleDirty.txt)

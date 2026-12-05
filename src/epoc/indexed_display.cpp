@@ -40,10 +40,10 @@ public:
 
 CIndexedDisplay::CIndexedDisplay(const TSize& aSize)
     : CActive(EPriorityLow), iGroup(0), iWindow(0), iScreen(0), iGc(0), iBitmap(0), iRow(0),
-      iColumns(0), iRows(0), iRowBytes(0), iDirectDoubleUploads(0),
+      iColumns(0), iRows(0), iRowBytes(0), iDirectDoubleUploads(0), iPartialPresents(0), iUnchangedPresents(0),
       iSize(aSize), iOrigin(0, 0), iZoom(0),
       iAppliedZoom(ENative), iPreviousZoom(ENative), iDragging(EFalse), iConnected(EFalse), iGroupOpen(EFalse), iWindowOpen(EFalse),
-      iHasFrame(EFalse)
+      iHasFrame(EFalse), iNeedsFullPresent(ETrue)
 {
 }
 
@@ -364,6 +364,7 @@ TInt CIndexedDisplay::ApplyZoom()
     if (iAppliedZoom != EFull && iAppliedZoom != EDouble)
         iPreviousZoom = iAppliedZoom;
     iAppliedZoom = mode;
+    iNeedsFullPresent = ETrue;
     return KErrNone;
 }
 
@@ -416,6 +417,54 @@ TInt CIndexedDisplay::Present()
     iGc->Deactivate();
     iWindow->UpdateScreen();
     iWs.Flush();
+    iNeedsFullPresent = EFalse;
+    return KErrNone;
+}
+
+TBool CIndexedDisplay::SupportsDamage() const
+{
+    return !iNeedsFullPresent && iDrawSize.iWidth == 2 * iSize.iWidth &&
+        iDrawSize.iHeight == 2 * iSize.iHeight;
+}
+
+TInt CIndexedDisplay::PresentDamage(const TRect* aRects, TInt aCount)
+{
+    if (!iHasFrame)
+        return KErrNotReady;
+    if (!SupportsDamage() || aCount < 0 || aCount > MaxDamageRects)
+        return Present();
+    if (!aCount)
+    {
+        ++iUnchangedPresents;
+        return KErrNone;
+    }
+    if (!aRects)
+        return KErrArgument;
+
+    TRegionFix<MaxDamageRects> region;
+    for (TInt i = 0; i < aCount; ++i)
+    {
+        const TRect& r = aRects[i];
+        if (r.iTl.iX < 0 || r.iTl.iY < 0 || r.iBr.iX > iSize.iWidth ||
+            r.iBr.iY > iSize.iHeight || r.Width() <= 0 || r.Height() <= 0)
+            return KErrArgument;
+        region.AddRect(TRect(2 * r.iTl.iX, 2 * r.iTl.iY, 2 * r.iBr.iX, 2 * r.iBr.iY));
+    }
+    if (region.CheckError())
+        return Present();
+
+    iGc->Activate(*iWindow);
+    // Keep source and destination rectangles aligned in the scaled bitmap.
+    for (TInt i = 0; i < aCount; ++i)
+    {
+        const TRect& r = aRects[i];
+        const TRect scaled(2 * r.iTl.iX, 2 * r.iTl.iY, 2 * r.iBr.iX, 2 * r.iBr.iY);
+        iGc->BitBlt(scaled.iTl, iBitmap, scaled);
+    }
+    iGc->Deactivate();
+    iWindow->UpdateScreen(region);
+    iWs.Flush();
+    ++iPartialPresents;
     return KErrNone;
 }
 

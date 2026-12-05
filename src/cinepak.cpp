@@ -80,9 +80,25 @@ CinepakByte Clip(int value)
 }
 
 CinepakDecoder::CinepakDecoder()
-    : pixels_(0), palette_(0), width_(0), height_(0), pixelBytes_(3), stride_(0),
+    : damage_(), pixels_(0), palette_(0), width_(0), height_(0), pixelBytes_(3), stride_(0),
       ready_(false), previousFrame_(false)
 {
+}
+
+void CinepakDecoder::ClearDamage()
+{
+    damage_.full = !palette_ || height_ / 4 > CinepakDamage::MaxBands;
+    for (unsigned int band = 0; band < CinepakDamage::MaxBands; ++band)
+        damage_.right[band] = 0;
+}
+
+void CinepakDecoder::MarkBand(unsigned int y, unsigned int left, unsigned int right)
+{
+    const unsigned int band = y / 4;
+    if (!damage_.right[band] || left < damage_.left[band])
+        damage_.left[band] = left;
+    if (right > damage_.right[band])
+        damage_.right[band] = right;
 }
 
 CinepakResult CinepakDecoder::Reset(CinepakByte* pixels, unsigned long bytes,
@@ -134,6 +150,8 @@ CinepakResult CinepakDecoder::Bind(CinepakByte* pixels, unsigned long bytes,
     width_ = width;
     height_ = height;
     stride_ = stride;
+    ClearDamage();
+    damage_.full = true;
     ready_ = true;
     return CinepakOk;
 }
@@ -234,6 +252,8 @@ bool CinepakDecoder::DrawStrip(const Books& books, unsigned int mode, const Cine
     Flags flags(input);
     for (unsigned int y = top; y < bottom; y += 4)
     {
+        if (!damage_.full && mode != 0x31)
+            MarkBand(y, 0, width_);
         for (unsigned int x = 0; x < width_; x += 4)
         {
             if (mode == 0x31)
@@ -247,6 +267,8 @@ bool CinepakDecoder::DrawStrip(const Books& books, unsigned int mode, const Cine
                         return false;
                     continue;
                 }
+                if (!damage_.full)
+                    MarkBand(y, x, x + 4);
             }
 
             bool detail = false;

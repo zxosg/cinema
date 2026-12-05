@@ -77,3 +77,9 @@ The scratch scanline and coordinate maps are allocated before decoding. A mode c
 ### Direct writes into the doubled staging bitmap
 
 For exact 2:1, the bitmap subclass locks the R5 FBS heap, takes the address of its own indexed staging bitmap, and expands each row directly into the bitmap. It copies that row to the adjacent row, then unlocks before Window Server presentation. The address never escapes the lock. The old scanline path remains available if direct access returns no usable address. Half-size, native-size, and non-integral aspect-fit modes keep their existing upload paths.
+
+### Partial updates for doubled video
+
+The indexed decoder accumulates the left and right changed block bounds for each four-pixel-high band until the player presents the image. Updates from video packets whose presentation was dropped remain in that state. The player merges adjacent equal spans and uses a full blit if the result exceeds 12 rectangles or half the source image area. It also forces a full blit after display initialization or a zoom change.
+
+At exact doubling, the display maps the selected source rectangles to the scaled bitmap, blits those areas, and submits the matching Window Server update region. A frame with no pending visual changes needs no blit. The full frame still enters the staging bitmap, so this optimization primarily reduces presentation cost.

@@ -50,7 +50,11 @@ public:
         delete iTimer;
         delete iAudio;
         if (iDisplay)
+        {
             iStats.iDirectDoubleUploads = iDisplay->DirectDoubleUploads();
+            iStats.iPartialPresents = iDisplay->PartialPresents();
+            iStats.iUnchangedPresents = iDisplay->UnchangedPresents();
+        }
         delete iDisplay;
         User::Free(iPacket);
         User::Free(iFrame);
@@ -267,6 +271,48 @@ private:
             User::Leave(KErrOverflow);
     }
 
+    void PresentFrameL()
+    {
+        const CinepakDamage& damage = iDecoder.Damage();
+        if (damage.full || !iDisplay->SupportsDamage())
+        {
+            User::LeaveIfError(iDisplay->Present());
+            iDecoder.ClearDamage();
+            return;
+        }
+
+        TRect regions[CIndexedDisplay::MaxDamageRects];
+        TInt count = 0;
+        TUint area = 0;
+        const TUint bands = iVideoReader.Format().height / 4;
+        for (TUint band = 0; band < bands; ++band)
+        {
+            if (!damage.right[band])
+                continue;
+            const TInt left = damage.left[band];
+            const TInt right = damage.right[band];
+            const TInt top = 4 * band;
+            area += 4 * (right - left);
+            if (area > iFrameBytes / 2)
+            {
+                count = -1; // Changed area is too large for partial blits.
+                break;
+            }
+            if (count && regions[count - 1].iBr.iY == top &&
+                regions[count - 1].iTl.iX == left && regions[count - 1].iBr.iX == right)
+                regions[count - 1].iBr.iY += 4;
+            else if (count == CIndexedDisplay::MaxDamageRects)
+            {
+                count = -1;
+                break;
+            }
+            else
+                regions[count++] = TRect(left, top, right, top + 4);
+        }
+        User::LeaveIfError(iDisplay->PresentDamage(regions, count));
+        iDecoder.ClearDamage();
+    }
+
     void PumpL()
     {
         TUint samples = ClockL();
@@ -305,7 +351,7 @@ private:
         else
         {
             const TUint before = User::TickCount();
-            User::LeaveIfError(iDisplay->Present());
+            PresentFrameL();
             iStats.iPresentTicks += User::TickCount() - before;
             ++iStats.iFramesPresented;
             const TUint lateness = ClockL() - iVideoClock.Deadline();

@@ -7,6 +7,14 @@ typedef unsigned char CinepakByte;
 
 enum CinepakResult { CinepakOk, CinepakInvalid, CinepakUnsupported };
 
+// Accumulated changes since the caller last presented the indexed surface.
+struct CinepakDamage
+{
+    enum { MaxBands = 60 };
+    bool full;
+    unsigned short left[MaxBands], right[MaxBands];
+};
+
 class CinepakDecoder
 {
 public:
@@ -27,6 +35,8 @@ public:
     // Data must not overlap the bound output. On error the output is unusable
     // and Reset plus a new independently decodable frame are required.
     CinepakResult Decode(const CinepakByte* data, unsigned long size);
+    const CinepakDamage& Damage() const { return damage_; }
+    void ClearDamage();
 
 private:
     struct Vector { CinepakByte pixels[12]; bool defined; };
@@ -41,7 +51,10 @@ private:
                    unsigned long size, unsigned int top, unsigned int bottom);
     void DrawVector(const Vector& vector, CinepakByte* destination, unsigned int scale);
 
+    void MarkBand(unsigned int y, unsigned int left, unsigned int right);
+
     Books books_[MaxStrips];
+    CinepakDamage damage_;
     CinepakByte* pixels_;
     const CinepakByte* palette_;
     unsigned int width_, height_, pixelBytes_;

@@ -61,6 +61,16 @@ class CinepakTest(unittest.TestCase):
         self.assertEqual(process.returncode, status, process.stderr)
         return process.stdout
 
+    def test_damage_survives_skipped_presentations(self):
+        checker = self.work / "cinepak-damage-check"
+        subprocess.run([
+            os.environ.get("CXX", "c++"), "-std=c++98", "-Wall", "-Wextra",
+            "-Werror", "-pedantic", "-I", str(ROOT / "src"),
+            str(ROOT / "src/cinepak.cpp"), str(ROOT / "tests/cinepak_damage_check.cpp"),
+            "-o", str(checker),
+        ], check=True)
+        subprocess.run([checker], check=True)
+
     def test_ffmpeg_reference(self):
         for rate, strips in [(12, 1), (15, 4)]:
             with self.subTest(rate=rate, strips=strips):

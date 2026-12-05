@@ -31,6 +31,12 @@ public:
     // Present the last successful upload. This submits Window Server work;
     // it does not pace frames to the LCD refresh.
     TInt Present();
+    // Rectangles are in source coordinates. Zero means no changed pixels.
+    enum { MaxDamageRects = 12 };
+    TBool SupportsDamage() const;
+    TInt PresentDamage(const TRect* aRects, TInt aCount);
+    TUint PartialPresents() const { return iPartialPresents; }
+    TUint UnchangedPresents() const { return iUnchangedPresents; }
     // Synchronous diagnostic sample at the bitmap's screen origin.
     TRgb SampleOrigin();
 
@@ -56,7 +62,7 @@ private:
     TUint16* iRows;
     TUint16 iPairs[256];
     TInt iRowBytes;
-    TUint iDirectDoubleUploads;
+    TUint iDirectDoubleUploads, iPartialPresents, iUnchangedPresents;
     TSize iSize;
     TPoint iOrigin;
     TSize iScreenSize, iDrawSize;
@@ -68,7 +74,7 @@ private:
     TBool iConnected;
     TBool iGroupOpen;
     TBool iWindowOpen;
-    TBool iHasFrame;
+    TBool iHasFrame, iNeedsFullPresent;
 };
 }
 

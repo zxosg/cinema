@@ -118,6 +118,57 @@ static void MeasureL(RFile& aLog)
         User::Leave(KErrCorrupt);
 }
 
+static void MeasureSparseL(RFile& aLog, CIndexedDisplay& aDisplay, TUint8* aPixels,
+                           volatile TInt& aZoom, TBool aPartial)
+{
+    const TInt frames = 48;
+    aZoom = cinema::EDouble;
+    const TRect rects[] = { TRect(0, 0, 80, 40), TRect(160, 160, 240, 200) };
+    Mem::FillZ(aPixels, KWidth * KHeight);
+    User::LeaveIfError(aDisplay.UploadIndexed(aPixels, KWidth * KHeight, KWidth));
+    User::LeaveIfError(aDisplay.Present());
+    aDisplay.SampleOrigin();
+
+    RecordL(aLog, _L8("sparse_mode"), aPartial);
+    User::LeaveIfError(aLog.Flush());
+    const TUint partialBefore = aDisplay.PartialPresents();
+    TUint upload = 0, present = 0, readback = 0;
+    TInt changes = 0;
+    TUint32 previous = 0;
+    for (TInt frame = 0; frame < frames; ++frame)
+    {
+        for (TInt i = 0; i < 2; ++i)
+        {
+            for (TInt y = rects[i].iTl.iY; y < rects[i].iBr.iY; ++y)
+                Mem::Fill(aPixels + y * KWidth + rects[i].iTl.iX,
+                          rects[i].Width(), (frame * 13 + 19 * i) & 255);
+        }
+        const TUint before = User::TickCount();
+        User::LeaveIfError(aDisplay.UploadIndexed(aPixels, KWidth * KHeight, KWidth));
+        const TUint staged = User::TickCount();
+        if (aPartial)
+            User::LeaveIfError(aDisplay.PresentDamage(rects, 2));
+        else
+            User::LeaveIfError(aDisplay.Present());
+        const TUint presented = User::TickCount();
+        const TUint32 pixel = aDisplay.SampleOrigin().Value();
+        const TUint end = User::TickCount();
+        upload += staged - before;
+        present += presented - staged;
+        readback += end - presented;
+        if (frame && previous != pixel)
+            ++changes;
+        previous = pixel;
+    }
+    RecordL(aLog, _L8("sparse_frames"), frames);
+    RecordL(aLog, _L8("sparse_upload_ticks"), upload);
+    RecordL(aLog, _L8("sparse_present_ticks"), present);
+    RecordL(aLog, _L8("sparse_readback_ticks"), readback);
+    RecordL(aLog, _L8("sparse_partial_presents"), aDisplay.PartialPresents() - partialBefore);
+    RecordL(aLog, _L8("sparse_pixel_changes"), changes);
+    User::LeaveIfError(aLog.Flush());
+}
+
 static void MeasureZoomFramesL(RFile& aLog)
 {
     const TInt width = KWidth;
@@ -174,6 +225,8 @@ static void MeasureZoomFramesL(RFile& aLog)
         RecordL(aLog, _L8("zoom_pixel_changes"), changes);
         User::LeaveIfError(aLog.Flush());
     }
+    MeasureSparseL(aLog, *display, pixels, zoom, EFalse);
+    MeasureSparseL(aLog, *display, pixels, zoom, ETrue);
     CleanupStack::PopAndDestroy(2); // display, pixels
 }
 
