@@ -304,7 +304,7 @@ All eight host tests passed. The Cinepak cases also passed under AddressSanitize
 2. Repeat with the 60-second fixtures. The 12 fps clip contains 720 frames and the 15 fps clip contains 900. Each contains 480,000 audio samples. Save `C:\CinemaPlay.txt` after every run. Record whether each flash and beep appear aligned and whether playback has noticeable gaps.
 3. Compare frames presented and dropped, maximum presentation lateness, audio samples played, and elapsed time. The new `video_read_ticks/calls` and `audio_read_ticks/calls` are cumulative file-server reads, including startup. The `*_cached_payload_bytes` fields show cache reuse. Decode timing now includes palette lookup for changed codebook entries. Upload timing now covers indexed scanline staging.
 
-**Optimized hardware measurements are recorded below.** The previous six logs are the baseline. The Phase 6 exit depends on sustained delivery and an observed synchronization check, with a run on representative real footage still needed in addition to the synthetic fixtures.
+**Optimized hardware measurements are recorded below.** The previous six logs are the baseline. The 60-second synthetic tests establish the measured baseline. Representative real footage remains unmeasured.
 
 ### Phase 6 serial runs from E:
 
@@ -317,7 +317,7 @@ PLPTools deployed the optimized executable to E: and verified the transferred bi
 | 12 fps, 60 seconds | 720/720 | 0 | 480,000 |
 | 15 fps, 60 seconds | 895/900 | 5 | 480,000 |
 
-The 60-second synthetic 12 fps fixture reached full frame delivery. The 15 fps fixture still missed five presentations. These runs verified video submission and audio driver drain. PLPTools did not observe the display or speaker, so flash/beep alignment remains unverified. Reports are in `artifacts/netbook/phase6-e/`.
+The 60-second synthetic 12 fps fixture reached full frame delivery. The 15 fps fixture still missed five presentations. These runs verified video submission and audio driver drain. PLPTools did not observe the display or speaker, so flash/beep alignment was checked separately in the native app. Reports are in `artifacts/netbook/phase6-e/`.
 
 ## Phase 7 app and converter
 
@@ -325,7 +325,7 @@ The native EIKON application, resource file and playback worker cross-built on S
 
 All nine host tests passed. The converter suite covers a silent source and a source with a short 44.1 kHz soundtrack. Both outputs are 320×240 Cinepak AVI at the requested frame rate. Each one-second fixture has exactly 8,000 mono PCM samples at 8 kHz, with silence for missing or ended audio.
 
-PLPTools transferred the SIS to `E:\Cinema.sis` and verified it by reading the file back. **Native installation, launch and playback were confirmed on the netBook with version 0.1.1.** Stop and Close were confirmed with 0.1.2. Replay after Stop and removal remain unverified. Prior Phase 6 device runs used the standalone player. Use the [native app checklist](native-app.md) to validate the packaged interface.
+PLPTools transferred the SIS to `E:\Cinema.sis` and verified it by reading the file back. **Native installation, launch and playback were confirmed on the netBook with version 0.1.1.** Stop and Close were confirmed with 0.1.2. The user also confirmed replay after Stop and successful removal through Add/Remove. Prior Phase 6 device runs used the standalone player. See the [native app checklist](native-app.md) for reproduction.
 
 ### EIKON file picker crash
 
@@ -336,3 +336,5 @@ Cinema 0.1.1 seeds the picker with C: on first use and remembers the selected fo
 ### EIKON menu visibility
 
 On 0.1.1 the playback window covered the File menu. The worker uses a separate foreground Window Server group and originally placed the video at `(0, 0)`. Version 0.1.2 places native-app video in the right half of the 640×480 display, vertically centered, leaving the left File menu area clear. Standalone benchmark placement remains at the origin. The native SIS cross-built successfully and was transferred and verified through PLPTools at `E:\Cinema-0.1.2.sis`. The user confirmed Stop and Close work on the netBook.
+
+The user confirmed that the flashes and beeps appeared aligned near the beginning and end of the 60-second 12 fps clip from E:. This was a visual and listening check. The measured zero-drop result comes from the separate standalone run.
