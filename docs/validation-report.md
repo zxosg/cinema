@@ -392,3 +392,17 @@ The netBook probe compared full and partial blits using the same two moving rect
 | Total including readback | 87.89 ms/frame | 36.46 ms/frame |
 
 This is a 2.4× display speedup for sparse changes. Upload still stages the whole bitmap. Integrated AVI playback has not yet been measured with this version, and clips that change much of the screen will fall back to full-frame blits. The worker logs `partial_presents` and `unchanged_presents`. [NetBook log](../artifacts/netbook/dirty-zoom-_rqwqgao/CinemaScaleDirty.txt)
+
+### Integrated 0.2.6 playback at 2:1
+
+A standalone build with initial zoom set to 2:1 and added presentation counters was launched over PLPTools. Both 60-second fixtures were read from E:. Their original names were restored after the runs.
+
+| Run | Decoded | Presented | Dropped | Audio played | Status |
+|---|---:|---:|---:|---:|---|
+| 12 fps | 720 | 441 | 279 | 480,000 | Complete |
+| 15 fps, first attempt | 285 | 133 | 152 | 151,800 | `KErrCorrupt` during playback |
+| 15 fps, retry | 900 | 434 | 466 | 480,000 | Complete |
+
+The complete runs averaged 7.53 and 7.42 presentations per logged second. Neither produced a partial or unchanged presentation. Both reported zero audio-empty observations. The first 15 fps error did not reproduce on retry. The log lacks the failing playback operation, so the cause is unresolved. The serial link also dropped during collection. Reconnecting allowed recovery of both complete reports. [Run reports](../artifacts/netbook/play-2x-026-d0b9hv98/)
+
+A host replay inspected damage independently for each source frame. Neither fixture met the existing partial-blit conditions. On the 12 fps file, 630 of 720 frames exceeded the rectangle limit and 89 exceeded the area limit. On the 15 fps file, 795 of 900 exceeded the rectangle limit and 104 exceeded the area limit. The first frame of each clip required a full refresh. In a host-only experiment, repeatedly merging the adjacent pair that added the least pixel area, up to 8 rectangles and within the existing 50% budget, made 570 and 745 source frames eligible respectively. These counts do not account for damage accumulation across dropped frames or measure netBook performance.
