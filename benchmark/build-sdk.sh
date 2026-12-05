@@ -11,7 +11,7 @@ scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
 src=${1:-phase0.cpp}
 if [ "$src" = "--display-tar" ]; then
-    tar -xf - -C "$scratch" display.cpp indexed_display.cpp indexed_display.h
+    tar -xf - -C "$scratch" display.cpp indexed_display.cpp indexed_display.h indexed_scale.h
     set -- display.cpp indexed_display.cpp
     name=CinemaDisplay.exe
 elif [ "$src" = "--audio-tar" ]; then
@@ -20,7 +20,7 @@ elif [ "$src" = "--audio-tar" ]; then
     name=CinemaAudio.exe
 elif [ "$src" = "--play-tar" ]; then
     tar -xf - -C "$scratch" player.cpp avi_playback.cpp avi_playback.h avi_file.cpp avi_file.h \
-        avi.cpp avi.h cinepak.cpp cinepak.h indexed_display.cpp indexed_display.h \
+        avi.cpp avi.h cinepak.cpp cinepak.h indexed_display.cpp indexed_display.h indexed_scale.h \
         pcm_audio.cpp pcm_audio.h pcm_alaw.cpp pcm_alaw.h playback_clock.cpp playback_clock.h
     set -- player.cpp avi_playback.cpp avi_file.cpp avi.cpp cinepak.cpp indexed_display.cpp \
         pcm_audio.cpp pcm_alaw.cpp playback_clock.cpp

@@ -23,7 +23,7 @@ def main():
             (directory, ("trace",), (".h",)),
             (directory, ("recognizer",), (".cpp", ".def", ".pkg")),
             (core, ("avi", "cinepak", "pcm_alaw", "playback_clock"), (".cpp", ".h")),
-            (core / "epoc", ("view_options",), (".h",)),
+            (core / "epoc", ("view_options", "indexed_scale"), (".h",)),
             (core / "epoc", ("avi_file", "avi_playback", "indexed_display", "pcm_audio"),
              (".cpp", ".h")),
         ):

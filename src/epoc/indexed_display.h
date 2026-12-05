@@ -47,7 +47,11 @@ private:
     CWsScreenDevice* iScreen;
     CWindowGc* iGc;
     CWsBitmap* iBitmap;
-    HBufC8* iRow;
+    TUint8* iRow;
+    TUint16* iColumns;
+    TUint16* iRows;
+    TUint16 iPairs[256];
+    TInt iRowBytes;
     TSize iSize;
     TPoint iOrigin;
     TSize iScreenSize, iDrawSize;

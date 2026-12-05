@@ -118,6 +118,74 @@ static void MeasureL(RFile& aLog)
         User::Leave(KErrCorrupt);
 }
 
+static void MeasureZoomFramesL(RFile& aLog)
+{
+    const TInt width = KWidth;
+    const TInt height = KHeight;
+    const TInt frames = 48;
+    TUint8* pixels = static_cast<TUint8*>(User::AllocL(width * height));
+    CleanupStack::PushL(static_cast<TAny*>(pixels));
+    volatile TInt zoom = cinema::ENative;
+    CIndexedDisplay* display = CIndexedDisplay::NewL(TSize(width, height), 0, 0, &zoom);
+    CleanupStack::PushL(display);
+
+    const TInt modes[] = { cinema::ENative, cinema::EHalf, cinema::EDouble, cinema::EFull };
+    for (TInt mode = 0; mode < 4; ++mode)
+    {
+        zoom = modes[mode];
+        RecordL(aLog, _L8("zoom_mode"), zoom);
+        User::LeaveIfError(aLog.Flush());
+        // Prime the zoom so one-off staging allocation is not timed.
+        Mem::FillZ(pixels, width * height);
+        User::LeaveIfError(display->UploadIndexed(pixels, width * height, width));
+        User::LeaveIfError(display->Present());
+        display->SampleOrigin();
+
+        TUint upload = 0;
+        TUint present = 0;
+        TUint readback = 0;
+        TInt changes = 0;
+        TUint32 previous = 0;
+        for (TInt frame = 0; frame < frames; ++frame)
+        {
+            for (TInt y = 0; y < height; ++y)
+                for (TInt x = 0; x < width; ++x)
+                    pixels[y * width + x] = (frame * 13 + x / 16 + y / 16) & 255;
+            const TUint uploadStart = User::TickCount();
+            User::LeaveIfError(display->UploadIndexed(pixels, width * height, width));
+            const TUint presentStart = User::TickCount();
+            User::LeaveIfError(display->Present());
+            const TUint readbackStart = User::TickCount();
+            const TUint32 pixel = display->SampleOrigin().Value();
+            const TUint end = User::TickCount();
+            upload += presentStart - uploadStart;
+            present += readbackStart - presentStart;
+            readback += end - readbackStart;
+            if (frame && previous != pixel)
+                ++changes;
+            previous = pixel;
+        }
+        RecordL(aLog, _L8("zoom_frames"), frames);
+        RecordL(aLog, _L8("zoom_upload_ticks"), upload);
+        RecordL(aLog, _L8("zoom_present_ticks"), present);
+        RecordL(aLog, _L8("zoom_readback_ticks"), readback);
+        RecordL(aLog, _L8("zoom_pixel_changes"), changes);
+        User::LeaveIfError(aLog.Flush());
+    }
+    CleanupStack::PopAndDestroy(2); // display, pixels
+}
+
+static void MeasureZoomL(RFile& aLog)
+{
+    CActiveScheduler* scheduler = new(ELeave) CActiveScheduler;
+    CleanupStack::PushL(scheduler);
+    CActiveScheduler::Install(scheduler);
+    TRAPD(result, MeasureZoomFramesL(aLog));
+    CActiveScheduler::Install(0);
+    CleanupStack::PopAndDestroy(); // scheduler
+    User::LeaveIfError(result);
+}
+
 static void RunL()
 {
     RFs fs;
@@ -126,14 +194,18 @@ static void RunL()
     RFile log;
     User::LeaveIfError(log.Replace(fs, KDisplayLog, EFileWrite));
     CleanupClosePushL(log);
-    RecordL(log, _L8("display_log_version"), 3);
+    RecordL(log, _L8("display_log_version"), 4);
     TTimeIntervalMicroSeconds32 period;
     const TInt tickError = UserHal::TickPeriod(period);
     RecordL(log, _L8("tick_period_status"), tickError);
     if (tickError == KErrNone)
         RecordL(log, _L8("tick_period_us"), period.Int());
     User::LeaveIfError(log.Flush());
-    TRAPD(result, MeasureL(log));
+#ifdef CINEMA_ZOOM_ONLY
+    TRAPD(result, MeasureZoomL(log));
+#else
+    TRAPD(result, MeasureL(log); MeasureZoomL(log));
+#endif
     RecordL(log, _L8("display_status"), result);
     RecordL(log, _L8("complete"), 1);
     User::LeaveIfError(log.Flush());

@@ -351,4 +351,19 @@ Opening a fixture through the 0.2.0 GUI closed the app without displaying video 
 
 The 0.2.1 device log recorded `inspect_result=0` and stopped before the metadata checkpoint. No worker log was produced. Version 0.2.2 removes the custom heap cleanup callback from GUI header inspection, closes the file directly through its cleanup-stack entry, and avoids calling Stop when the worker is inactive. It adds checkpoints around input close and path storage. The new path cross-built on Synology and awaits the same fixture test.
 
-Version 0.2.2 closed the AVI and stored the path, then panicked with `USER 22` at the metadata checkpoint. The worker log on the device was version 201 and therefore does not describe that launch. Version 0.2.3 bounds the filename copy by both the selected name's length and the panel buffer's capacity, eliminating the out-of-range descriptor slice. It also logs the current worker's settings-open return code. The revised SIS cross-built successfully and awaits the same device check.
+Version 0.2.2 closed the AVI and stored the path, then panicked with `USER 22` at the metadata checkpoint. The worker log on the device was version 201 and therefore does not describe that launch. Version 0.2.3 bounds the filename copy by both the selected name's length and the panel buffer's capacity, eliminating the out-of-range descriptor slice. It also logs the current worker's settings-open return code. The revised SIS cross-built successfully. The user confirmed that opening the fixture and selecting zoom levels worked on the netBook.
+
+## Cinema 0.2.4 indexed zoom
+
+The player update cross-built on Synology. All ten host tests passed, including index preservation and row bounds for half-size, doubling, and mapped scaling. The worker log records initial and final zoom, elapsed ticks, frame delivery, and upload/present totals. Upload includes scaling. Presentation uses an unscaled indexed blit. The controls and recognizer use the existing interfaces.
+
+PLPTools transferred and read back `E:\Cinema-0.2.4.sis`. The two isolated display probes used the same 48 changing frames per zoom setting. Both completed and sampled 47 pixel transitions in each mode. Timings below sum upload (including any software scaling), present/flush and pixel readback. Pattern generation and one-time zoom setup were outside the timed interval.
+
+| Zoom | Original Window Server scaling | Native indexed scaling | Speedup |
+|---|---:|---:|---:|
+| 0.5:1 | 95.05 ms/frame | 20.51 ms/frame | 4.63× |
+| 1:1 | 29.62 ms/frame | 29.62 ms/frame | 1.00× |
+| 2:1 | 570.96 ms/frame | 88.54 ms/frame | 6.45× |
+| Full screen | 568.68 ms/frame | 88.54 ms/frame | 6.42× |
+
+At 640×480 the measured isolated display path is about 11.3 iterations/s and still exceeds the 83.3 ms budget for 12 fps. Integrated playback at the new zooms remains unmeasured. The host reports are in `artifacts/netbook/indexed-zoom-9zpkv37c/`.

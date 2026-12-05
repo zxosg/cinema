@@ -1,9 +1,11 @@
 #include "indexed_display.h"
+#include "indexed_scale.h"
 
 namespace cinema
 {
 CIndexedDisplay::CIndexedDisplay(const TSize& aSize)
     : CActive(EPriorityLow), iGroup(0), iWindow(0), iScreen(0), iGc(0), iBitmap(0), iRow(0),
+      iColumns(0), iRows(0), iRowBytes(0),
       iSize(aSize), iOrigin(0, 0), iZoom(0),
       iAppliedZoom(ENative), iPreviousZoom(ENative), iDragging(EFalse), iConnected(EFalse), iGroupOpen(EFalse), iWindowOpen(EFalse),
       iHasFrame(EFalse)
@@ -71,7 +73,6 @@ void CIndexedDisplay::ConstructL(TSetupTrace aTrace, TAny* aContext, volatile TI
     if (iZoom)
     {
         iWindow->SetPointerGrab(ETrue);
-        User::LeaveIfError(ApplyZoom());
         CActiveScheduler::Add(this);
         iWs.EventReady(&iStatus);
         SetActive();
@@ -85,13 +86,21 @@ void CIndexedDisplay::ConstructL(TSetupTrace aTrace, TAny* aContext, volatile TI
         aTrace(aContext, _L8("bitmap_create"));
     iBitmap = new(ELeave) CWsBitmap(iWs);
     User::LeaveIfError(iBitmap->Create(iSize, EColor256));
-    const TInt rowBytes = CFbsBitmap::ScanLineLength(iSize.iWidth, EColor256);
-    if (rowBytes < iSize.iWidth)
+    iRowBytes = CFbsBitmap::ScanLineLength(iSize.iWidth, EColor256);
+    const TInt capacity = CFbsBitmap::ScanLineLength(
+        iZoom ? screenSize.iWidth : iSize.iWidth, EColor256);
+    if (iRowBytes < iSize.iWidth || capacity < iRowBytes ||
+        (iZoom && (screenSize.iWidth > 65535 || screenSize.iHeight > 65535)))
         User::Leave(KErrCorrupt);
-    iRow = HBufC8::NewL(rowBytes);
-    TPtr8 row = iRow->Des();
-    row.SetLength(rowBytes);
-    row.FillZ();
+    iRow = static_cast<TUint8*>(User::AllocL(capacity));
+    Mem::FillZ(iRow, capacity);
+    if (iZoom)
+    {
+        iColumns = new(ELeave) TUint16[screenSize.iWidth];
+        iRows = new(ELeave) TUint16[screenSize.iHeight];
+        for (TInt color = 0; color < 256; ++color)
+            iPairs[color] = color * 257; // Both bytes have the same index.
+    }
     iWs.Flush();
 
     // Quantize each component to four bits and map the midpoint of each
@@ -113,7 +122,9 @@ void CIndexedDisplay::ConstructL(TSetupTrace aTrace, TAny* aContext, volatile TI
 CIndexedDisplay::~CIndexedDisplay()
 {
     Cancel();
-    delete iRow;
+    delete[] iRows;
+    delete[] iColumns;
+    User::Free(iRow);
     delete iBitmap;
     delete iGc;
     if (iWindowOpen)
@@ -140,11 +151,53 @@ TInt CIndexedDisplay::UploadIndexed(const TUint8* aData, TUint aBytes, TUint aSt
     const TUint width = iSize.iWidth;
     if (!ValidSpan(aData, aBytes, aStride, width))
         return KErrArgument;
-    TPtr8 row = iRow->Des();
-    for (TInt y = 0; y < iSize.iHeight; ++y)
+    const TInt error = ApplyZoom();
+    if (error != KErrNone)
+        return error;
+
+    TPtr8 row(iRow, iRowBytes, iRowBytes);
+    if (iDrawSize == iSize)
     {
-        Mem::Copy(&row[0], aData + static_cast<TUint>(y) * aStride, width);
-        iBitmap->SetScanLine(row, y);
+        for (TInt y = 0; y < iSize.iHeight; ++y)
+        {
+            Mem::Copy(iRow, aData + static_cast<TUint>(y) * aStride, width);
+            iBitmap->SetScanLine(row, y);
+        }
+    }
+    else if (iDrawSize.iWidth == iSize.iWidth * 2 &&
+             iDrawSize.iHeight == iSize.iHeight * 2)
+    {
+        for (TInt y = 0; y < iSize.iHeight; ++y)
+        {
+            DoubleIndexedRow(aData + static_cast<TUint>(y) * aStride,
+                             reinterpret_cast<TUint16*>(iRow), width, iPairs);
+            iBitmap->SetScanLine(row, 2 * y);
+            iBitmap->SetScanLine(row, 2 * y + 1);
+        }
+    }
+    else if (iAppliedZoom == EHalf)
+    {
+        for (TInt y = 0; y < iDrawSize.iHeight; ++y)
+        {
+            HalfIndexedRow(aData + static_cast<TUint>(2 * y) * aStride,
+                           iRow, iDrawSize.iWidth);
+            iBitmap->SetScanLine(row, y);
+        }
+    }
+    else
+    {
+        TInt previous = -1;
+        for (TInt y = 0; y < iDrawSize.iHeight; ++y)
+        {
+            const TInt sourceY = iRows[y];
+            if (sourceY != previous)
+            {
+                MapIndexedRow(aData + static_cast<TUint>(sourceY) * aStride, iRow,
+                              iDrawSize.iWidth, iColumns);
+                previous = sourceY;
+            }
+            iBitmap->SetScanLine(row, y);
+        }
     }
     iHasFrame = ETrue;
     return KErrNone;
@@ -152,10 +205,12 @@ TInt CIndexedDisplay::UploadIndexed(const TUint8* aData, TUint aBytes, TUint aSt
 
 TInt CIndexedDisplay::UploadRgb24(const TUint8* aData, TUint aBytes, TUint aStride)
 {
+    if (iZoom)
+        return KErrNotSupported;
     if (!ValidSpan(aData, aBytes, aStride, 3U * static_cast<TUint>(iSize.iWidth)))
         return KErrArgument;
 
-    TPtr8 row = iRow->Des();
+    TPtr8 row(iRow, iRowBytes, iRowBytes);
     for (TInt y = 0; y < iSize.iHeight; ++y)
     {
         const TUint8* source = aData + static_cast<TUint>(y) * aStride;
@@ -210,6 +265,24 @@ TInt CIndexedDisplay::ApplyZoom()
     default:
         return KErrArgument;
     }
+    if (size.iWidth <= 0 || size.iHeight <= 0 ||
+        size.iWidth > iScreenSize.iWidth || size.iHeight > iScreenSize.iHeight)
+        return KErrNotSupported;
+
+    CWsBitmap* resized = 0;
+    if (size != iDrawSize)
+    {
+        resized = new CWsBitmap(iWs);
+        if (!resized)
+            return KErrNoMemory;
+        const TInt result = resized->Create(size, EColor256);
+        if (result != KErrNone)
+        {
+            delete resized;
+            return result;
+        }
+    }
+
     const TPoint oldOrigin = iOrigin;
     const TSize oldSize = iDrawSize;
     iDrawSize = size;
@@ -223,9 +296,24 @@ TInt CIndexedDisplay::ApplyZoom()
     const TInt error = iWindow->SetExtentErr(iOrigin, iDrawSize);
     if (error != KErrNone)
     {
+        delete resized;
         iOrigin = oldOrigin;
         iDrawSize = oldSize;
         return error;
+    }
+    if (resized)
+    {
+        // Flush any queued blit before releasing the old bitmap handle.
+        iWs.Flush();
+        delete iBitmap;
+        iBitmap = resized;
+        iRowBytes = CFbsBitmap::ScanLineLength(size.iWidth, EColor256);
+        Mem::FillZ(iRow, iRowBytes);
+        if (mode == EFull)
+        {
+            MakeNearestMap(iSize.iWidth, size.iWidth, iColumns);
+            MakeNearestMap(iSize.iHeight, size.iHeight, iRows);
+        }
     }
     if (iAppliedZoom != EFull && iAppliedZoom != EDouble)
         iPreviousZoom = iAppliedZoom;
@@ -277,14 +365,8 @@ TInt CIndexedDisplay::Present()
 {
     if (!iHasFrame)
         return KErrNotReady;
-    const TInt error = ApplyZoom();
-    if (error != KErrNone)
-        return error;
     iGc->Activate(*iWindow);
-    if (iDrawSize == iSize)
-        iGc->BitBlt(TPoint(0, 0), iBitmap);
-    else
-        iGc->DrawBitmap(TRect(TPoint(0, 0), iDrawSize), iBitmap);
+    iGc->BitBlt(TPoint(0, 0), iBitmap);
     iGc->Deactivate();
     iWindow->UpdateScreen();
     iWs.Flush();

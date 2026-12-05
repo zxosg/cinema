@@ -67,3 +67,9 @@ The host converter encodes the video first, reads back its frame count, then mux
 The EIKON shell displays clip metadata through the same bounded AVI parser as playback. It shares two aligned settings with its worker through an R5 named chunk. The worker applies zoom on presentation and PCM gain before queuing its next buffer. Dragging uses the worker's Window Server pointer events; the window stays within the screen bounds. The 1:1 path retains the indexed BitBlt. Other modes use Window Server bitmap scaling.
 
 The separately installable R5 recognizer uses the application architecture's file recognizer interface. It checks AVI type and supported stream metadata before returning the Cinema application UID. Opening the file passes its full path to the native app, which selects it and starts the worker.
+
+## Indexed scaling
+
+Windowed half-size samples every other index in both axes. Exact doubling expands each palette byte into a precomputed two-pixel pair and reuses the expanded row for consecutive output rows. Aspect-fit full screen uses precomputed source-coordinate maps when exact doubling does not apply. Each mode stages into a native indexed bitmap sized to its display region. The Window Server receives an unscaled BitBlt in every mode.
+
+The scratch scanline and coordinate maps are allocated before decoding. A mode change may allocate a replacement bitmap, and normal uploads reuse it. The largest staging bitmap uses 300 KiB at 640×480 before metadata and the separate window backup. Colour scaling is nearest-neighbour and preserves the existing palette.

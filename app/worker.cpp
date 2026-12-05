@@ -33,7 +33,18 @@ static void PlayFileL(RFs& fs, RFile& log)
     CleanupStack::PushL(scheduler);
     CActiveScheduler::Install(scheduler);
     TPlaybackStats stats = TPlaybackStats();
-    TRAPD(result, PlayAviL(input, stats, PlaybackTrace, &log, reinterpret_cast<TViewOptions*>(options.Base())));
+    TViewOptions* view = reinterpret_cast<TViewOptions*>(options.Base());
+    Trace(log, _L8("zoom_initial"), view->iZoom);
+    TRAPD(result, PlayAviL(input, stats, PlaybackTrace, &log, view));
+    Trace(log, _L8("zoom_final"), view->iZoom);
+    Trace(log, _L8("tick_period_us"), stats.iTickUs);
+    Trace(log, _L8("frames_decoded"), stats.iFramesDecoded);
+    Trace(log, _L8("frames_presented"), stats.iFramesPresented);
+    Trace(log, _L8("frames_dropped"), stats.iFramesDropped);
+    Trace(log, _L8("upload_ticks"), stats.iUploadTicks);
+    Trace(log, _L8("present_ticks"), stats.iPresentTicks);
+    Trace(log, _L8("elapsed_ticks"), stats.iElapsedTicks);
+    Trace(log, _L8("audio_played"), stats.iAudioPlayed);
     CActiveScheduler::Install(0);
     CleanupStack::PopAndDestroy(3); // scheduler, options, input
     User::LeaveIfError(result);
@@ -47,7 +58,7 @@ static void RunL()
     RFile log;
     log.Replace(fs, _L("C:\\CinemaWorker.txt"), EFileWrite);
     CleanupClosePushL(log);
-    Trace(log, _L8("worker_version"), 203);
+    Trace(log, _L8("worker_version"), 204);
     TRAPD(result, PlayFileL(fs, log));
     Trace(log, _L8("worker_result"), result);
     CleanupStack::PopAndDestroy(2); // log, fs

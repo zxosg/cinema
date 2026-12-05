@@ -27,7 +27,7 @@ def main():
     if options.display:
         image_name, log_name = "CinemaDisplay.exe", "display-build.log"
         paths = (directory / "display.cpp", platform / "indexed_display.cpp",
-                 platform / "indexed_display.h")
+                 platform / "indexed_display.h", platform / "indexed_scale.h")
         argument = "--display-tar"
     elif options.audio:
         image_name, log_name = "CinemaAudio.exe", "audio-build.log"
@@ -36,7 +36,7 @@ def main():
         argument = "--audio-tar"
     elif options.play:
         image_name, log_name = "CinemaPlay.exe", "play-build.log"
-        paths = (directory / "player.cpp",) + tuple(
+        paths = (directory / "player.cpp", platform / "indexed_scale.h") + tuple(
             component / (stem + suffix)
             for component, stems in (
                 (core, ("avi", "cinepak", "pcm_alaw", "playback_clock")),
