@@ -87,3 +87,14 @@ Left and Right seek backward and forward by five seconds. The target is
 clamped to the clip boundaries. Seeking while paused updates the target
 frame and stays paused. Backward seeks may take longer on long clips
 because Cinema rebuilds the Cinepak decoder state from the beginning.
+
+## Playlist
+
+Open **File → Playlist** or press **Ctrl+L**. The pane starts hidden. Add
+Cinepak AVI clips with **Add**, select a row and press Enter or double-tap
+to play it. **Prev** and **Next** switch clips. **Remove** or Delete
+removes the selected entry from the queue. The list advances after
+natural completion and stops at the last entry. Esc closes the playlist.
+Choosing full screen closes the pane so the player receives keyboard
+shortcuts again. The queue order, selected row and last folder are saved
+beside the installed app.

@@ -674,3 +674,28 @@ requests. The device latency of reconstruction is unmeasured.
 The ER5 ARM build and all 11 host tests passed. PLPTools verified
 `C:\Cinema-0.3.5.sis` byte for byte. Canvas dragging, the default black
 borders and seek behavior are pending device checks.
+
+## Cinema 0.3.6 canvas drag and playlist
+
+The user reported that dragging the canvas still had no effect in 0.3.5.
+Unlike the title bar, the worker's video window did not request ER5 drag
+events. The 0.3.6 canvas now enables the same event filter and reports
+`canvas_drag_updates` in the worker log.
+
+1. Drag the video at 0.5:1 and 1:1, then drag the title bar. Verify the panel
+   and canvas stay snapped near each edge. Check that opening menus and
+   leaving full screen still hand drawing back to Window Server.
+2. Open **File → Playlist** or use Ctrl+L. Add two known-good AVIs. Test
+   Enter, double-tap, Prev, Next, and Remove. Let an item finish to check
+   automatic advance and confirm Stop leaves the queue in place.
+3. Close and reopen Cinema to check queue order, selection, and the last
+   folder. If an entry points at an unavailable drive, check that selecting
+   it reports the error and the queue remains usable.
+4. Switch to full screen with the pane open, then try the player
+   shortcuts. Repeat the 12/15 fps playback checks and verify seeking
+   remains synchronized.
+
+The ER5 ARM build and all 11 host tests passed. PLPTools found no
+connected device on two attempts, so 0.3.6 was retained locally for
+deployment. Canvas dragging and playlist behavior are unverified on
+the netBook.

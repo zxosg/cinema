@@ -7,6 +7,9 @@
 #include <eikmenub.h>
 #include <eikcmbut.h>
 #include <eiklabel.h>
+#include <eiktxlbx.h>
+#include <eiktxlbm.h>
+#include <eiksbfrm.h>
 #include <e32keys.h>
 #include "avi.h"
 #include "view_options.h"
@@ -47,8 +50,8 @@ private:
 class CPlayerProcess : public CActive
 {
 public:
-    CPlayerProcess(CEikonEnv& aEnv, RFile& aTrace, CCoeControl& aView)
-        : CActive(EPriorityStandard), iEnv(aEnv), iProcess(), iTrace(aTrace), iView(aView)
+    CPlayerProcess(CEikonEnv& aEnv, RFile& aTrace, CCoeControl& aView, const TCallBack& aComplete)
+        : CActive(EPriorityStandard), iEnv(aEnv), iProcess(), iTrace(aTrace), iView(aView), iComplete(aComplete)
     {
         CActiveScheduler::Add(this);
     }
@@ -111,7 +114,7 @@ private:
             message.AppendNum(result);
             iEnv.InfoMsg(message);
         }
-        else
+        else if (!iComplete.CallBack())
             iEnv.InfoMsg(_L("Playback complete"));
     }
 
@@ -121,6 +124,7 @@ private:
     RProcess iProcess;
     RFile& iTrace;
     CCoeControl& iView;
+    TCallBack iComplete;
 };
 
 class CCinemaView : public CCoeControl, public MCoeControlObserver
@@ -212,6 +216,12 @@ public:
         MovePanel(Position());
         Trace(aTrace, _L8("metadata_text_set"));
         DrawDeferred();
+    }
+
+    void SetWorkArea(const TRect& aRect)
+    {
+        iWorkArea = aRect;
+        MovePanel(Position());
     }
 
     TUint TotalSeconds() const { return iTotal; }
@@ -455,6 +465,151 @@ private:
     TBuf<96> iName, iDetails;
 };
 
+class CPlaylistPane : public CCoeControl, public MCoeControlObserver,
+                      public MEikListBoxObserver, public MDesCArray
+{
+public:
+    enum { PanelWidth = 234, PanelHeight = 155 };
+
+    CPlaylistPane(CEikAppUi& aUi, const CArrayFixFlat<TFileName>& aQueue, const TInt& aPlaying)
+        : iUi(aUi), iQueue(aQueue), iPlaying(aPlaying), iList(0), iFont(0)
+    {
+        for (TInt i = 0; i < 4; ++i)
+            iButtons[i] = 0;
+    }
+
+    ~CPlaylistPane()
+    {
+        for (TInt i = 0; i < 4; ++i)
+            delete iButtons[i];
+        delete iList;
+        if (iFont)
+            iCoeEnv->ReleaseScreenFont(iFont);
+    }
+
+    void ConstructL(const TPoint& aPosition)
+    {
+        CreateWindowL();
+        SetRectL(TRect(aPosition, TSize(PanelWidth, PanelHeight)));
+        TFontSpec font(_L("Arial"), 6 * 20);
+        iFont = iCoeEnv->CreateScreenFontL(font);
+        iList = new(ELeave) CEikTextListBox;
+        iList->SetContainerWindowL(*this);
+        iList->ConstructL(this);
+        iList->Model()->SetItemTextArray(this);
+        iList->Model()->SetOwnershipType(ELbmDoesNotOwnItemArray);
+        iList->SetListBoxObserver(this);
+        iList->CreateScrollBarFrameL()->SetScrollBarVisibilityL(
+            CEikScrollBarFrame::EOff, CEikScrollBarFrame::EAuto);
+        iList->SetRectL(TRect(4, 17, PanelWidth - 4, PanelHeight - 23));
+        iList->ActivateL();
+        const TPtrC labels[] = { _L("Add"), _L("Remove"), _L("Prev"), _L("Next") };
+        for (TInt i = 0; i < 4; ++i)
+        {
+            iButtons[i] = new(ELeave) CEikCommandButton;
+            iButtons[i]->SetContainerWindowL(*this);
+            iButtons[i]->SetObserver(this);
+            iButtons[i]->SetNonFocusing();
+            iButtons[i]->SetBehavior(EEikButtonStaysClear);
+            iButtons[i]->SetTextL(labels[i]);
+            iButtons[i]->Label()->SetFont(iFont);
+            iButtons[i]->SetRectL(TRect(4 + 57 * i, PanelHeight - 21,
+                                        59 + 57 * i, PanelHeight - 3));
+            iButtons[i]->ActivateL();
+        }
+        MakeVisible(EFalse);
+        ActivateL();
+    }
+
+    TInt Selected() const { return iList->CurrentItemIndex(); }
+
+    void RefreshL(TInt aSelected, TInt aCountChange)
+    {
+        if (aCountChange > 0)
+            iList->HandleItemAdditionL();
+        else if (aCountChange < 0)
+            iList->HandleItemRemovalL();
+        if (iQueue.Count())
+            iList->SetCurrentItemIndexAndDraw(Max(0, Min(aSelected, iQueue.Count() - 1)));
+        iList->DrawDeferred();
+    }
+
+private:
+    TInt MdcaCount() const { return iQueue.Count(); }
+
+    TPtrC MdcaPoint(TInt aIndex) const
+    {
+        const TParsePtrC path(iQueue.At(aIndex));
+        const TPtrC name = path.NameAndExt();
+        iRowText.Copy(aIndex == iPlaying ? _L("> ") : _L("  "));
+        iRowText.Append(TPtrC(name.Ptr(), Min(name.Length(), iRowText.MaxLength() - iRowText.Length())));
+        return iRowText;
+    }
+
+    TInt CountComponentControls() const { return 5; }
+    CCoeControl* ComponentControl(TInt aIndex) const
+    {
+        return aIndex == 0 ? static_cast<CCoeControl*>(iList) : iButtons[aIndex - 1];
+    }
+
+    void HandleControlEventL(CCoeControl* aControl, TCoeEvent aEvent)
+    {
+        if (aEvent != EEventStateChanged)
+            return;
+        const TInt commands[] = { ECinemaQueueAdd, ECinemaQueueRemove,
+                                  ECinemaQueuePrevious, ECinemaQueueNext };
+        for (TInt i = 0; i < 4; ++i)
+            if (iButtons[i] == aControl)
+                iUi.HandleCommandL(commands[i]);
+    }
+
+    void HandleListBoxEventL(CEikListBox*, TListBoxEvent aEvent)
+    {
+        if (aEvent == EEventEnterKeyPressed || aEvent == EEventItemDoubleClicked)
+            iUi.HandleCommandL(ECinemaQueuePlay);
+    }
+
+    TKeyResponse OfferKeyEventL(const TKeyEvent& aKey, TEventCode aType)
+    {
+        if (aType != EEventKey || (aKey.iModifiers & EModifierCtrl))
+            return EKeyWasNotConsumed;
+        if (aKey.iCode == EKeyEscape)
+            iUi.HandleCommandL(ECinemaPlaylist);
+        else if (aKey.iCode == EKeyEnter)
+            iUi.HandleCommandL(ECinemaQueuePlay);
+        else if (aKey.iCode == EKeyBackspace || aKey.iCode == EKeyDelete)
+            iUi.HandleCommandL(ECinemaQueueRemove);
+        else
+            return iList->OfferKeyEventL(aKey, aType);
+        return EKeyWasConsumed;
+    }
+
+    void Draw(const TRect&) const
+    {
+        CWindowGc& gc = SystemGc();
+        gc.SetBrushColor(TRgb(255, 255, 255));
+        gc.Clear();
+        gc.SetPenStyle(CGraphicsContext::ENullPen);
+        gc.SetBrushStyle(CGraphicsContext::ESolidBrush);
+        gc.SetBrushColor(TRgb(21, 53, 75));
+        gc.DrawRect(TRect(0, 0, PanelWidth, 15));
+        gc.SetBrushStyle(CGraphicsContext::ENullBrush);
+        gc.SetPenStyle(CGraphicsContext::ESolidPen);
+        gc.SetPenColor(TRgb(255, 255, 255));
+        gc.UseFont(iFont);
+        gc.DrawText(_L("Playlist"), TPoint(4, iFont->AscentInPixels() + 2));
+        gc.DiscardFont();
+    }
+
+    CEikAppUi& iUi;
+    const CArrayFixFlat<TFileName>& iQueue;
+    const TInt& iPlaying;
+    CEikTextListBox* iList;
+    CFont* iFont;
+    CEikCommandButton* iButtons[4];
+    mutable TFileName iRowText;
+};
+
 class CCinemaUi : public CEikAppUi
 {
 public:
@@ -462,7 +617,7 @@ public:
     {
         BaseConstructL();
         iTrace.Replace(iEikonEnv->FsSession(), _L("C:\\CinemaUi.txt"), EFileWrite);
-        Trace(iTrace, _L8("ui_version"), 305);
+        Trace(iTrace, _L8("ui_version"), 306);
         User::LeaveIfError(iOptions.CreateGlobal(cinema::KViewOptions, 4096, 4096));
         Options().iZoom = cinema::EHalf;
         Options().iVolume = 100;
@@ -474,7 +629,16 @@ public:
         Options().iVisibilityApplied = 0;
         iView = new(ELeave) CCinemaView(*this, Options());
         iView->ConstructL(ClientRect());
-        iProcess = new(ELeave) CPlayerProcess(*iEikonEnv, iTrace, *iView);
+        iQueue = new(ELeave) CArrayFixFlat<TFileName>(8);
+        iQueueSelection = iQueueCurrent = -1;
+        TRAPD(loadError, RestoreQueueL());
+        if (loadError != KErrNone)
+        {
+            iQueue->Reset();
+            Trace(iTrace, _L8("playlist_load_error"), loadError);
+        }
+        iProcess = new(ELeave) CPlayerProcess(*iEikonEnv, iTrace, *iView,
+                                             TCallBack(AdvanceQueue, this));
         iMenuResume = CPeriodic::NewL(CActive::EPriorityLow);
         AddToStackL(iView);
         iViewOnStack = ETrue;
@@ -484,9 +648,20 @@ public:
 
     ~CCinemaUi()
     {
-        delete iRefresh;
+        if (iRefresh)
+            iRefresh->Cancel();
         delete iMenuResume;
         delete iProcess;
+        if (iPaneOnStack)
+        {
+            iQueueSelection = iPlaylist->Selected();
+            RemoveFromStack(iPlaylist);
+        }
+        if (iRefresh)
+            SaveQueue();
+        delete iRefresh;
+        delete iPlaylist;
+        delete iQueue;
         if (iViewOnStack)
             RemoveFromStack(iView);
         delete iView;
@@ -501,6 +676,7 @@ private:
     {
         CCinemaUi& self = *static_cast<CCinemaUi*>(aContext);
         TRAPD(error, self.iView->RefreshL(self.iProcess->Running()));
+        self.PositionPlaylist();
         if (error != KErrNone)
             Trace(self.iTrace, _L8("refresh_error"), error);
         return 1;
@@ -549,6 +725,12 @@ private:
         case ECinemaVolumeDown: SetVolume(Options().iVolume - 10); break;
         case ECinemaVolumeUp: SetVolume(Options().iVolume + 10); break;
         case ECinemaMute: SetVolume(Options().iVolume ? 0 : iUnmutedVolume); break;
+        case ECinemaPlaylist: TogglePlaylistL(); break;
+        case ECinemaQueueAdd: AddQueueItemL(); break;
+        case ECinemaQueueRemove: RemoveQueueItemL(); break;
+        case ECinemaQueuePlay: PlayQueueL(iPlaylist->Selected()); break;
+        case ECinemaQueuePrevious: StepQueueL(-1); break;
+        case ECinemaQueueNext: StepQueueL(1); break;
         case EEikCmdExit: Exit(); break;
         }
     }
@@ -687,6 +869,8 @@ private:
     {
         if (aMode <= cinema::EDouble && !iView->CanZoom(aMode))
             return;
+        if (aMode >= cinema::EFull && iPaneOnStack)
+            ClosePlaylist();
         Options().iZoom = aMode;
         Refresh(this);
         if (!iMenuResume->IsActive())
@@ -705,6 +889,252 @@ private:
         iView->SetVolume(aVolume);
     }
 
+    static TInt AdvanceQueue(TAny* aContext)
+    {
+        return static_cast<CCinemaUi*>(aContext)->AdvanceQueue();
+    }
+
+    TInt AdvanceQueue()
+    {
+        if (iQueueCurrent < 0 || iQueueCurrent + 1 >= iQueue->Count())
+            return 0;
+        TRAPD(error, PlayQueueL(iQueueCurrent + 1));
+        if (error != KErrNone)
+            iEikonEnv->HandleError(error);
+        return error == KErrNone && iProcess->Running();
+    }
+
+    TInt FindQueueItem(const TDesC& aPath) const
+    {
+        for (TInt i = 0; i < iQueue->Count(); ++i)
+            if (iQueue->At(i).CompareF(aPath) == 0)
+                return i;
+        return -1;
+    }
+
+    void ClosePlaylist()
+    {
+        iQueueSelection = iPlaylist->Selected();
+        RemoveFromStack(iPlaylist);
+        iPaneOnStack = EFalse;
+        iPlaylist->MakeVisible(EFalse);
+        iView->SetWorkArea(ClientRect());
+        SaveQueue();
+    }
+
+    void TogglePlaylistL()
+    {
+        if (iPaneOnStack)
+        {
+            ClosePlaylist();
+            return;
+        }
+
+        const TRect work = ClientRect();
+        if (!iPlaylist)
+        {
+            CPlaylistPane* pane = new(ELeave) CPlaylistPane(*this, *iQueue, iQueueCurrent);
+            CleanupStack::PushL(pane);
+            pane->ConstructL(TPoint(work.iBr.iX - CPlaylistPane::PanelWidth, work.iTl.iY));
+            iPlaylist = pane;
+            CleanupStack::Pop();
+        }
+        TRect playerArea = work;
+        playerArea.iBr.iX -= CPlaylistPane::PanelWidth + 4;
+        if (playerArea.Width() >= cinema::KControlPanelWidth)
+        {
+            iView->SetWorkArea(playerArea);
+            if (!iView->CanZoom(Options().iZoom))
+                SetZoom(cinema::EHalf);
+        }
+        iPlaylist->RefreshL(iQueueSelection, 0);
+        AddToStackL(iPlaylist);
+        iPaneOnStack = ETrue;
+        PositionPlaylist();
+        iPlaylist->MakeVisible(ETrue);
+    }
+
+    void PositionPlaylist()
+    {
+        if (!iPaneOnStack)
+            return;
+        const TRect work = ClientRect();
+        const TInt y = Max(work.iTl.iY,
+            Min(work.iBr.iY - CPlaylistPane::PanelHeight, iView->Position().iY));
+        const TPoint position(work.iBr.iX - CPlaylistPane::PanelWidth, y);
+        if (position != iPlaylist->Position())
+            iPlaylist->SetPosition(position);
+    }
+
+    void AddQueueItemL()
+    {
+        if (iQueue->Count() >= KMaxQueue)
+            User::Leave(KErrOverflow);
+        iMenuResume->Cancel();
+        HideVideoForUiL();
+        TFileName input(iLastFolder);
+        if (!input.Length())
+            input.Copy(_L("C:\\"));
+        TBool selected = EFalse;
+        TRAPD(pickerError, selected = PickFileL(input));
+        RequestVisibility(ETrue);
+        User::LeaveIfError(pickerError);
+        if (!selected)
+            return;
+        cinema::AviFormat format;
+        if (!ReadClipL(input, format))
+            return;
+        const TInt existing = FindQueueItem(input);
+        if (existing < 0)
+            iQueue->AppendL(input);
+        iQueueSelection = existing >= 0 ? existing : iQueue->Count() - 1;
+        iLastFolder.Copy(TParsePtrC(input).DriveAndPath());
+        iPlaylist->RefreshL(iQueueSelection, existing < 0 ? 1 : 0);
+        SaveQueue();
+    }
+
+    void RemoveQueueItemL()
+    {
+        const TInt selected = iPlaylist->Selected();
+        if (selected < 0 || selected >= iQueue->Count())
+            return;
+        iQueue->Delete(selected);
+        iQueueCurrent = FindQueueItem(iInput);
+        iQueueSelection = Min(selected, iQueue->Count() - 1);
+        iPlaylist->RefreshL(iQueueSelection, -1);
+        SaveQueue();
+    }
+
+    void PlayQueueL(TInt aIndex)
+    {
+        if (aIndex < 0 || aIndex >= iQueue->Count())
+            return;
+        const TFileName path(iQueue->At(aIndex));
+        OpenFileL(path);
+    }
+
+    void StepQueueL(TInt aDirection)
+    {
+        if (!iQueue->Count())
+            return;
+        const TInt selected = iPlaylist->Selected();
+        const TInt from = iQueueCurrent >= 0 ? iQueueCurrent : selected;
+        PlayQueueL(Max(0, Min(from + aDirection, iQueue->Count() - 1)));
+    }
+
+    void QueuePathsL(TFileName& aPath, TFileName& aTemp)
+    {
+        TFileName image;
+        Dll::FileName(image);
+        const TPtrC dir = TParsePtrC(image).DriveAndPath();
+        if (dir.Length() + 15 > aPath.MaxLength())
+            User::Leave(KErrOverflow);
+        aPath.Copy(dir);
+        aPath.Append(_L("CinemaQueue.dat"));
+        aTemp.Copy(dir);
+        aTemp.Append(_L("CinemaQueue.tmp"));
+    }
+
+    static TUint16 ReadWordL(RFile& aFile)
+    {
+        TPckgBuf<TUint16> word;
+        User::LeaveIfError(aFile.Read(word));
+        if (word.Length() != sizeof(TUint16))
+            User::Leave(KErrCorrupt);
+        return word();
+    }
+
+    static void WriteWordL(RFile& aFile, TUint16 aValue)
+    {
+        TPckgBuf<TUint16> word(aValue);
+        User::LeaveIfError(aFile.Write(word));
+    }
+
+    static void ReadPathL(RFile& aFile, TFileName& aPath)
+    {
+        const TInt length = ReadWordL(aFile);
+        if (length > aPath.MaxLength())
+            User::Leave(KErrCorrupt);
+        aPath.SetLength(length);
+        if (!length)
+            return;
+        TPtr8 bytes(reinterpret_cast<TUint8*>(&aPath[0]), 0, aPath.Size());
+        User::LeaveIfError(aFile.Read(bytes));
+        if (bytes.Length() != aPath.Size())
+            User::Leave(KErrCorrupt);
+    }
+
+    static void WritePathL(RFile& aFile, const TDesC& aPath)
+    {
+        WriteWordL(aFile, aPath.Length());
+        User::LeaveIfError(aFile.Write(TPtrC8(reinterpret_cast<const TUint8*>(aPath.Ptr()), aPath.Size())));
+    }
+
+    void RestoreQueueL()
+    {
+        TFileName path, temp;
+        QueuePathsL(path, temp);
+        RFile file;
+        const TInt result = file.Open(iEikonEnv->FsSession(), path, EFileRead);
+        if (result == KErrNotFound)
+            return;
+        User::LeaveIfError(result);
+        CleanupClosePushL(file);
+        if (ReadWordL(file) != KQueueVersion)
+            User::Leave(KErrCorrupt);
+        const TInt count = ReadWordL(file);
+        const TInt selected = ReadWordL(file);
+        if (count > KMaxQueue || selected > count)
+            User::Leave(KErrCorrupt);
+        TFileName folder, item;
+        ReadPathL(file, folder);
+        for (TInt i = 0; i < count; ++i)
+        {
+            ReadPathL(file, item);
+            if (item.Length() < 3 || item[1] != ':' ||
+                TParsePtrC(item).Ext().CompareF(KAviExtension) != 0)
+                User::Leave(KErrCorrupt);
+            iQueue->AppendL(item);
+        }
+        iQueueSelection = selected - 1;
+        iLastFolder.Copy(folder);
+        CleanupStack::PopAndDestroy();
+    }
+
+    void SaveQueueL()
+    {
+        if (!iQueue)
+            return;
+        TFileName path, temp;
+        QueuePathsL(path, temp);
+        RFs& fs = iEikonEnv->FsSession();
+        RFile file;
+        User::LeaveIfError(file.Replace(fs, temp, EFileWrite));
+        CleanupClosePushL(file);
+        WriteWordL(file, KQueueVersion);
+        WriteWordL(file, iQueue->Count());
+        WriteWordL(file, iQueueSelection + 1);
+        WritePathL(file, iLastFolder);
+        for (TInt i = 0; i < iQueue->Count(); ++i)
+            WritePathL(file, iQueue->At(i));
+        User::LeaveIfError(file.Flush());
+        CleanupStack::PopAndDestroy();
+        User::LeaveIfError(fs.Replace(temp, path));
+    }
+
+    void SaveQueue()
+    {
+        TRAPD(result, SaveQueueL());
+        if (result != KErrNone)
+            Trace(iTrace, _L8("playlist_save_error"), result);
+    }
+
+    TBool PickFileL(TFileName& aInput)
+    {
+        CEikFileOpenDialog* dialog = new(ELeave) CEikFileOpenDialog(&aInput);
+        return dialog->ExecuteLD(R_EIK_DIALOG_FILE_OPEN);
+    }
+
     void OpenL()
     {
         if (iProcess->IsActive())
@@ -715,9 +1145,8 @@ private:
         TFileName input(iLastFolder);
         if (!input.Length())
             input.Copy(_L("C:\\"));
-        CEikFileOpenDialog* dialog = new(ELeave) CEikFileOpenDialog(&input);
         Trace(iTrace, _L8("file_picker"));
-        if (dialog->ExecuteLD(R_EIK_DIALOG_FILE_OPEN))
+        if (PickFileL(input))
         {
             Trace(iTrace, _L8("file_selected"));
             TRAPD(error, OpenFileL(input));
@@ -738,13 +1167,13 @@ private:
         return CEikAppUi::ProcessCommandParametersL(aCommand, aPath, aTail);
     }
 
-    void OpenFileL(const TDesC& aPath)
+    TBool ReadClipL(const TDesC& aPath, cinema::AviFormat& aFormat)
     {
-        TParsePtrC selected(aPath);
+        const TParsePtrC selected(aPath);
         if (selected.Ext().CompareF(KAviExtension) != 0)
         {
             iEikonEnv->InfoMsg(_L("Choose an AVI file"));
-            return;
+            return EFalse;
         }
         Trace(iTrace, _L8("open_input"));
         RFile file;
@@ -765,15 +1194,33 @@ private:
         if (result != cinema::AviOk)
         {
             iEikonEnv->InfoMsg(_L("Choose a Cinepak AVI with 8 kHz mono PCM"));
-            return;
+            return EFalse;
         }
+        aFormat = reader.Format();
+        return ETrue;
+    }
+
+    void OpenFileL(const TDesC& aPath)
+    {
+        cinema::AviFormat format;
+        if (!ReadClipL(aPath, format))
+            return;
+        if (iProcess->IsActive())
+            HideVideoForUiL();
+        const TParsePtrC selected(aPath);
         if (iProcess->IsActive())
             iProcess->Stop();
         Trace(iTrace, _L8("store_input_path"));
         iInput.Copy(aPath);
+        iQueueCurrent = FindQueueItem(iInput);
+        if (iQueueCurrent >= 0)
+            iQueueSelection = iQueueCurrent;
+        if (iPlaylist)
+            iPlaylist->RefreshL(iQueueSelection, 0);
         iLastFolder.Copy(selected.DriveAndPath());
+        SaveQueue();
         Trace(iTrace, _L8("display_metadata"));
-        iView->SetClip(selected.NameAndExt(), reader.Format(), iTrace);
+        iView->SetClip(selected.NameAndExt(), format, iTrace);
         if (Options().iZoom <= cinema::EDouble && !iView->CanZoom(Options().iZoom))
             SetZoom(cinema::EHalf);
         Trace(iTrace, _L8("metadata_ready"));
@@ -803,7 +1250,12 @@ private:
         }
     }
 
+    enum { KMaxQueue = 64, KQueueVersion = 1 };
     CPlayerProcess* iProcess;
+    CPlaylistPane* iPlaylist;
+    CArrayFixFlat<TFileName>* iQueue;
+    TInt iQueueSelection, iQueueCurrent;
+    TBool iPaneOnStack;
     CPeriodic* iMenuResume;
     CPeriodic* iRefresh;
     TInt iUnmutedVolume;

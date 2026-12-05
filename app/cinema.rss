@@ -12,6 +12,7 @@ RESOURCE HOTKEYS r_cinema_hotkeys
     control =
     {
         HOTKEY { command = ECinemaOpen; key = 'o'; },
+        HOTKEY { command = ECinemaPlaylist; key = 'l'; },
         HOTKEY { command = ECinemaPlay; key = 'p'; },
         HOTKEY { command = ECinemaMute; key = 'u'; },
         HOTKEY { command = ECinemaZoomIn; key = 'm'; },
@@ -32,6 +33,7 @@ RESOURCE MENU_PANE r_cinema_file
     {
         MENU_ITEM { command = ECinemaOpen; txt = "Open AVI..."; },
         MENU_ITEM { command = ECinemaPlay; txt = "Play/Pause"; },
+        MENU_ITEM { command = ECinemaPlaylist; txt = "Playlist"; },
         MENU_ITEM { command = ECinemaStop; txt = "Stop"; },
         MENU_ITEM { command = EEikCmdExit; txt = "Close"; }
     };

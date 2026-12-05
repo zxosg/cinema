@@ -120,6 +120,7 @@ void CIndexedDisplay::ConstructL(TSetupTrace aTrace, TAny* aContext, volatile TI
         iWindow->SetOrdinalPosition(0);
     if (iZoom)
     {
+        iWindow->PointerFilter(EPointerFilterDrag, 0);
         iWindow->SetPointerGrab(ETrue);
         CActiveScheduler::Add(this);
         iWs.EventReady(&iStatus);
