@@ -134,9 +134,12 @@ public:
         ActivateL();
     }
 
-    void SetClip(const TDesC& aName, const cinema::AviFormat& aFormat)
+    void SetClip(const TDesC& aName, const cinema::AviFormat& aFormat, RFile& aTrace)
     {
-        iName.Copy(aName.Left(iName.MaxLength()));
+        Trace(aTrace, _L8("metadata_filename_length"), aName.Length());
+        const TInt length = aName.Length() < iName.MaxLength() ? aName.Length() : iName.MaxLength();
+        iName.Copy(TPtrC(aName.Ptr(), length));
+        Trace(aTrace, _L8("metadata_filename_set"));
         iDetails.Zero();
         iDetails.AppendNum(static_cast<TUint>(aFormat.width));
         iDetails.Append(_L(" x "));
@@ -152,6 +155,7 @@ public:
         iSound.Zero();
         iSound.AppendNum(static_cast<TUint>(aFormat.audioBits));
         iSound.Append(_L("-bit PCM  |  8 kHz mono"));
+        Trace(aTrace, _L8("metadata_text_set"));
         DrawDeferred();
     }
 
@@ -199,7 +203,7 @@ public:
     {
         BaseConstructL();
         iTrace.Replace(iEikonEnv->FsSession(), _L("C:\\CinemaUi.txt"), EFileWrite);
-        Trace(iTrace, _L8("ui_version"), 202);
+        Trace(iTrace, _L8("ui_version"), 203);
         User::LeaveIfError(iOptions.CreateGlobal(cinema::KViewOptions, 4096, 4096));
         Options().iZoom = cinema::ENative;
         Options().iVolume = 100;
@@ -330,7 +334,7 @@ private:
         iInput.Copy(aPath);
         iLastFolder.Copy(selected.DriveAndPath());
         Trace(iTrace, _L8("display_metadata"));
-        iView->SetClip(selected.NameAndExt(), reader.Format());
+        iView->SetClip(selected.NameAndExt(), reader.Format(), iTrace);
         Trace(iTrace, _L8("metadata_ready"));
         Start();
     }

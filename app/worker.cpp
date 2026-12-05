@@ -22,7 +22,9 @@ static void PlayFileL(RFs& fs, RFile& log)
 
     Trace(log, _L8("open_options"));
     RChunk options;
-    User::LeaveIfError(options.OpenGlobal(KViewOptions, EFalse));
+    const TInt opened = options.OpenGlobal(KViewOptions, EFalse);
+    Trace(log, _L8("options_status"), opened);
+    User::LeaveIfError(opened);
     CleanupClosePushL(options);
     if (options.Size() < static_cast<TInt>(sizeof(TViewOptions)))
         User::Leave(KErrCorrupt);
@@ -45,7 +47,7 @@ static void RunL()
     RFile log;
     log.Replace(fs, _L("C:\\CinemaWorker.txt"), EFileWrite);
     CleanupClosePushL(log);
-    Trace(log, _L8("worker_version"), 202);
+    Trace(log, _L8("worker_version"), 203);
     TRAPD(result, PlayFileL(fs, log));
     Trace(log, _L8("worker_result"), result);
     CleanupStack::PopAndDestroy(2); // log, fs
