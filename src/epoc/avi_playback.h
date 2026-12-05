@@ -13,7 +13,7 @@ struct TPlaybackStats
 
     TInt iStage;
     TUint iTickUs, iVideoRate, iVideoScale, iPcmBits;
-    TUint iFramesDecoded, iFramesPresented, iFramesDropped;
+    TUint iFramesDecoded, iFramesPresented, iFramesDropped, iFramesHidden;
     TUint iDecodeTicks, iUploadTicks, iPresentTicks, iElapsedTicks, iDirectDoubleUploads;
     TUint iPartialPresents, iUnchangedPresents;
     TUint iDirectLcdFrames, iLcdVerificationFailures;

@@ -64,7 +64,7 @@ The host converter encodes the video first, reads back its frame count, then mux
 
 ## Player controls and recognizer
 
-The EIKON shell displays clip metadata through the same bounded AVI parser as playback. It shares two aligned settings with its worker through an R5 named chunk. The worker applies zoom on presentation and PCM gain before queuing its next buffer. Dragging uses the worker's Window Server pointer events; the window stays within the screen bounds. The 1:1 path retains the indexed BitBlt. Other modes use Window Server bitmap scaling.
+The EIKON shell displays clip metadata through the same bounded AVI parser as playback. It shares aligned settings with its worker through an R5 named chunk. The worker applies zoom on presentation and PCM gain before queuing its next buffer. Dragging uses the worker's Window Server pointer events; the window stays within the screen bounds. The 1:1 path retains the indexed BitBlt. Other modes use Window Server bitmap scaling.
 
 The separately installable R5 recognizer uses the application architecture's file recognizer interface. It checks AVI type and supported stream metadata before returning the Cinema application UID. Opening the file passes its full path to the native app, which selects it and starts the worker.
 
@@ -87,7 +87,7 @@ At exact doubling, the display maps the selected source rectangles to the scaled
 ## Experimental netBook LCD presentation
 
 The EIKON UI and playback worker share aligned zoom, volume, foreground-group and
-LCD-write state through the existing global chunk. **Fast full screen (netBook)**
+visibility request and acknowledgement through the existing global chunk. **Fast full screen (netBook)**
 is an explicit zoom choice. The worker checks keyboard focus before direct
 presentation, and uses the ordinary Window Server path when the check fails.
 The LCD path is limited to 320×240 indexed input on a 640×480 EColor256 display.
@@ -96,8 +96,13 @@ must match sampled palette indices at the proposed framebuffer address, pitch
 and doubled pixel positions before the worker writes there. Scaling writes
 straight to the LCD when a frame is due on the audio-derived playback clock.
 
-The EIKON menu hooks switch to 1:1 and wait for the worker to finish an in-flight
-LCD copy before drawing the menu. The Window Server path refreshes the bitmap
-when it takes over. The fast mode needs to be reselected after opening a menu.
-Keyboard focus does not guarantee an unobstructed screen. Same-focus overlays
-and focus changes during an in-flight copy remain risks on R5.
+The EIKON menu hooks request that the worker hide its Window Server window.
+The worker stops presenting, hides the window, and acknowledges that exact
+request after a Window Server round trip. The UI then redraws before EIKON
+shows its menu. Audio continues while video is hidden. Selecting a zoom or
+using the Zoom button resumes video. Focus loss while rendering directly
+switches to native zoom. On completion the worker hides its window before
+closing the session, and the UI explicitly redraws after the worker exits.
+Stop uses the menu handoff before terminating the worker. Keyboard focus does
+not guarantee an unobstructed screen. External same-focus overlays and focus
+changes during an in-flight copy remain risks on R5.

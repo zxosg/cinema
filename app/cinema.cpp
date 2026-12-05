@@ -43,8 +43,8 @@ private:
 class CPlayerProcess : public CActive
 {
 public:
-    CPlayerProcess(CEikonEnv& aEnv, RFile& aTrace)
-        : CActive(EPriorityStandard), iEnv(aEnv), iProcess(), iTrace(aTrace)
+    CPlayerProcess(CEikonEnv& aEnv, RFile& aTrace, CCoeControl& aView)
+        : CActive(EPriorityStandard), iEnv(aEnv), iProcess(), iTrace(aTrace), iView(aView)
     {
         CActiveScheduler::Add(this);
     }
@@ -68,14 +68,27 @@ public:
         Trace(iTrace, _L8("worker_resumed"));
     }
 
+    TBool Running() const
+    {
+        return iProcess.Handle() && iProcess.ExitType() == EExitPending;
+    }
+
     void Stop()
     {
         Cancel();
         if (iProcess.Handle())
         {
             if (iProcess.ExitType() == EExitPending)
+            {
+                TRequestStatus exited;
+                iProcess.Logon(exited);
                 iProcess.Kill(KErrCancel);
+                User::WaitForRequest(exited);
+            }
             iProcess.Close();
+            iView.DrawNow();
+            iEnv.WsSession().Flush();
+            Trace(iTrace, _L8("ui_redrawn"));
         }
     }
 
@@ -103,6 +116,7 @@ private:
     CEikonEnv& iEnv;
     RProcess iProcess;
     RFile& iTrace;
+    CCoeControl& iView;
 };
 
 class CCinemaView : public CCoeControl, public MCoeControlObserver
@@ -203,15 +217,16 @@ public:
     {
         BaseConstructL();
         iTrace.Replace(iEikonEnv->FsSession(), _L("C:\\CinemaUi.txt"), EFileWrite);
-        Trace(iTrace, _L8("ui_version"), 207);
+        Trace(iTrace, _L8("ui_version"), 208);
         User::LeaveIfError(iOptions.CreateGlobal(cinema::KViewOptions, 4096, 4096));
         Options().iZoom = cinema::ENative;
         Options().iVolume = 100;
         Options().iForegroundGroup = iEikonEnv->RootWin().Identifier();
-        Options().iDirectBusy = EFalse;
-        iProcess = new(ELeave) CPlayerProcess(*iEikonEnv, iTrace);
+        Options().iVisibilityRequest = 0;
+        Options().iVisibilityApplied = 0;
         iView = new(ELeave) CCinemaView(*this);
         iView->ConstructL(ClientRect());
+        iProcess = new(ELeave) CPlayerProcess(*iEikonEnv, iTrace, *iView);
     }
 
     ~CCinemaUi()
@@ -235,8 +250,7 @@ private:
                 Start();
             break;
         case ECinemaStop:
-            iProcess->Stop();
-            iEikonEnv->InfoMsg(_L("Playback stopped"));
+            StopPlayback();
             break;
         case ECinemaHalf: SetZoom(cinema::EHalf); break;
         case ECinemaNative: SetZoom(cinema::ENative); break;
@@ -251,34 +265,63 @@ private:
         }
     }
 
-    void StopDirectForMenuL()
+    TUint RequestVisibility(TBool aVisible)
     {
-        if (Options().iZoom != cinema::EFastFull)
+        const TUint request = Options().iVisibilityRequest;
+        if (static_cast<TBool>(request & 1) != aVisible)
+            return request;
+        Options().iVisibilityRequest = request + 1;
+        return request + 1;
+    }
+
+    void HideVideoForUiL()
+    {
+        if (!iProcess || !iProcess->IsActive())
             return;
-        Options().iZoom = cinema::ENative;
-        // The worker is a separate process. Do not let the menu appear
-        // while it is still writing directly into the LCD.
-        for (TInt attempt = 0; Options().iDirectBusy && attempt < 20; ++attempt)
+        const TUint request = RequestVisibility(EFalse);
+        if (Options().iVisibilityApplied == request)
+            return;
+        if (Options().iZoom == cinema::EFastFull)
+            Options().iZoom = cinema::ENative;
+        for (TInt attempt = 0; Options().iVisibilityApplied != request && attempt < 30; ++attempt)
+        {
+            if (!iProcess->Running())
+                break;
             User::After(10000);
-        if (Options().iDirectBusy)
+        }
+        const TBool acknowledged = Options().iVisibilityApplied == request || !iProcess->Running();
+        Trace(iTrace, _L8("video_hidden"), acknowledged);
+        if (!acknowledged)
             User::Leave(KErrTimedOut);
+        iView->DrawNow();
+        iEikonEnv->WsSession().Flush();
+    }
+
+    void StopPlayback()
+    {
+        TRAPD(result, HideVideoForUiL());
+        Trace(iTrace, _L8("stop_handoff_status"), result);
+        iProcess->Stop();
+        iEikonEnv->InfoMsg(_L("Playback stopped"));
     }
 
     void DynInitMenuBarL(TInt aResourceId, CEikMenuBar* aMenuBar)
     {
-        StopDirectForMenuL();
+        HideVideoForUiL();
         CEikAppUi::DynInitMenuBarL(aResourceId, aMenuBar);
     }
 
     void DynInitMenuPaneL(TInt aResourceId, CEikMenuPane* aMenuPane)
     {
-        StopDirectForMenuL();
+        HideVideoForUiL();
         CEikAppUi::DynInitMenuPaneL(aResourceId, aMenuPane);
     }
 
     void SetZoom(TInt aMode)
     {
         Options().iZoom = aMode;
+        RequestVisibility(ETrue);
+        Trace(iTrace, _L8("zoom_selected"), aMode);
         if (aMode != cinema::EFastFull)
         {
             const TPtrC labels[] = { _L("0.5:1"), _L("1:1"), _L("2:1"), _L("Full screen") };
@@ -372,6 +415,10 @@ private:
 
     void Start()
     {
+        Options().iVisibilityRequest = 0;
+        Options().iVisibilityApplied = 0;
+        if (Options().iZoom == cinema::EFastFull)
+            Options().iZoom = cinema::ENative;
         TRAPD(error, iProcess->StartL(iInput));
         Trace(iTrace, _L8("start_status"), error);
         if (error != KErrNone)

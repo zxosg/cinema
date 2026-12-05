@@ -41,6 +41,7 @@ static void PlayFileL(RFs& fs, RFile& log)
     Trace(log, _L8("frames_decoded"), stats.iFramesDecoded);
     Trace(log, _L8("frames_presented"), stats.iFramesPresented);
     Trace(log, _L8("frames_dropped"), stats.iFramesDropped);
+    Trace(log, _L8("frames_hidden"), stats.iFramesHidden);
     Trace(log, _L8("upload_ticks"), stats.iUploadTicks);
     Trace(log, _L8("direct_double_uploads"), stats.iDirectDoubleUploads);
     Trace(log, _L8("partial_presents"), stats.iPartialPresents);
@@ -63,7 +64,7 @@ static void RunL()
     RFile log;
     log.Replace(fs, _L("C:\\CinemaWorker.txt"), EFileWrite);
     CleanupClosePushL(log);
-    Trace(log, _L8("worker_version"), 207);
+    Trace(log, _L8("worker_version"), 208);
     TRAPD(result, PlayFileL(fs, log));
     Trace(log, _L8("worker_result"), result);
     CleanupStack::PopAndDestroy(2); // log, fs

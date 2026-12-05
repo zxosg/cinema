@@ -329,6 +329,14 @@ private:
 
     void PumpL()
     {
+        TBool hidden = EFalse;
+        if (iOptions)
+        {
+            const TUint request = iOptions->iVisibilityRequest;
+            hidden = request & 1;
+            iDisplay->SetVideoVisible(!hidden);
+            iOptions->iVisibilityApplied = request;
+        }
         TUint samples = ClockL();
         if (!iAudioEnd && iStats.iAudioAccepted && samples == iStats.iAudioAccepted)
             ++iStats.iAudioEmptyObservations;
@@ -345,7 +353,10 @@ private:
                     AdvanceDeadlineL();
                     return;
                 }
-                UploadL();
+                if (!hidden)
+                    UploadL();
+                else
+                    iStaged = iDeferredUpload = ETrue;
                 samples = ClockL();
             }
         }
@@ -362,6 +373,8 @@ private:
             return;
         if (decision == PlaybackClock::Drop)
             ++iStats.iFramesDropped;
+        else if (hidden)
+            ++iStats.iFramesHidden;
         else
         {
             const TUint before = User::TickCount();

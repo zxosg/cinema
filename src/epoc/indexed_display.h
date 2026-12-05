@@ -11,7 +11,10 @@ struct TViewOptions
     volatile TInt iZoom;
     volatile TInt iVolume;
     volatile TInt iForegroundGroup;
-    volatile TInt iDirectBusy;
+    // Odd requests hide the window. Even requests show it. The worker
+    // acknowledges the exact request after applying it in Window Server.
+    volatile TUint iVisibilityRequest;
+    volatile TUint iVisibilityApplied;
 };
 class CWritableIndexedBitmap;
 
@@ -33,6 +36,7 @@ public:
     // Present the last successful upload. This submits Window Server work;
     // it does not pace frames to the LCD refresh.
     TInt Present();
+    void SetVideoVisible(TBool aVisible);
     TInt PresentFastIndexed(const TUint8* aData, TUint aBytes, TUint aStride,
                             TViewOptions& aOptions);
     TUint DirectLcdFrames() const { return iDirectLcdFrames; }
@@ -85,7 +89,7 @@ private:
     TBool iConnected;
     TBool iGroupOpen;
     TBool iWindowOpen;
-    TBool iHasFrame, iNeedsFullPresent;
+    TBool iHasFrame, iNeedsFullPresent, iVideoVisible;
 };
 }
 

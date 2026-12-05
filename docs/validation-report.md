@@ -434,3 +434,48 @@ Direct LCD rendering and UI transitions are pending measurements on the netBook.
 4. In a separate run, open the menu during fast playback, tap the video to
    leave full screen, switch away and back, and suspend and resume. Check for
    redraw artifacts, including when a system overlay retains Cinema's focus.
+
+### 12 fps zoom and menu run
+
+The user played the 60-second fixture from E:, changed zoom levels and opened
+the menu several times. Cinema 0.2.7 started at 1:1 and ended at 2:1. The
+worker completed successfully, decoded 720 frames, presented 593 and dropped
+127. It reported 480,000 played audio samples. Both `direct_lcd_frames` and
+`lcd_verification_failures` were zero. The log does not show whether fast
+full screen was selected or whether a prerequisite prevented the LCD check.
+The mixed-zoom run cannot establish the fast mode's frame rate or the visual
+result of the menu transitions. The UI log was still held open by Cinema
+when PLPTools retrieved the worker log.
+
+### Fast full-screen run and redraw issues
+
+The subsequent worker log from the original netBook recorded 900 decoded
+frames, 897 presented, 3 dropped, 865 presented directly to the LCD, zero
+LCD verification failures and 480,000 played audio samples. The worker
+exited successfully in fast full screen. The frame and audio totals match
+the 60-second 15 fps fixture, though the log does not capture the filename.
+The user observed that the video covered menus during playback and that the
+final frame stayed on screen after playback, hiding the UI. Fast full screen
+therefore remains experimental even though the direct LCD path engaged.
+Cinema still held the UI log open when PLPTools retrieved the worker log.
+
+## Cinema 0.2.8 display handoff checks
+
+1. Start the 12 fps fixture from E: and select **Fast full screen (netBook)**.
+   Press Menu while the video is playing. Check that the entire menu stays
+   visible while audio continues. Dismiss it, then use Zoom to show the
+   video again. Repeat from ordinary full screen.
+2. Select fast full screen again and allow playback to finish. Check that
+   the final frame disappears, including outside the Cinema client area,
+   and that the controls become visible. Repeat using **Stop** after
+   opening the menu. Switch away and back during fast playback and check
+   the ordinary 1:1 fallback.
+3. Preserve `C:\CinemaWorker.txt` after completion and close Cinema before
+   collecting `C:\CinemaUi.txt`. Check for `video_hidden=1` and
+   `ui_redrawn=0` in the UI log. The worker distinguishes `frames_hidden`
+   from late frames and records `direct_lcd_frames` and `audio_played`.
+
+The Synology ER5 ARM build succeeded with `python3 app/build.py`. All 11
+host tests passed. PLPTools uploaded and verified `C:\Cinema-0.2.8.sis`
+byte for byte. The menu and end-of-playback redraw checks are pending on
+the netBook.

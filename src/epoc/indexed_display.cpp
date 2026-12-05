@@ -45,7 +45,7 @@ CIndexedDisplay::CIndexedDisplay(const TSize& aSize)
       iSize(aSize), iOrigin(0, 0), iVerifiedLcd(0),
       iDirectLcdFrames(0), iLcdVerificationFailures(0), iZoom(0),
       iAppliedZoom(ENative), iPreviousZoom(ENative), iDragging(EFalse), iConnected(EFalse), iGroupOpen(EFalse), iWindowOpen(EFalse),
-      iHasFrame(EFalse), iNeedsFullPresent(ETrue)
+      iHasFrame(EFalse), iNeedsFullPresent(ETrue), iVideoVisible(ETrue)
 {
 }
 
@@ -159,6 +159,8 @@ void CIndexedDisplay::ConstructL(TSetupTrace aTrace, TAny* aContext, volatile TI
 CIndexedDisplay::~CIndexedDisplay()
 {
     Cancel();
+    if (iWindowOpen)
+        SetVideoVisible(EFalse);
     delete[] iRows;
     delete[] iColumns;
     User::Free(iRow);
@@ -412,6 +414,22 @@ void CIndexedDisplay::DoCancel()
     iWs.EventReadyCancel();
 }
 
+void CIndexedDisplay::SetVideoVisible(TBool aVisible)
+{
+    if (iVideoVisible == aVisible)
+        return;
+    iVideoVisible = aVisible;
+    iVerifiedLcd = 0;
+    iNeedsFullPresent = ETrue;
+    if (aVisible)
+        iGroup->SetOrdinalPosition(0);
+    iWindow->SetVisible(aVisible);
+    iWs.Flush();
+    // A synchronous server request orders the visibility change before the
+    // worker acknowledges it to the UI.
+    iWs.GetFocusWindowGroup();
+}
+
 TInt CIndexedDisplay::Present()
 {
     if (!iHasFrame)
@@ -434,7 +452,8 @@ TInt CIndexedDisplay::PresentIndexedFallback(const TUint8* aData, TUint aBytes,
 
 TBool CIndexedDisplay::CanWriteLcd(const TViewOptions& aOptions)
 {
-    return aOptions.iZoom == EFastFull && aOptions.iForegroundGroup > 0 &&
+    return !(aOptions.iVisibilityRequest & 1) && aOptions.iZoom == EFastFull &&
+           aOptions.iForegroundGroup > 0 &&
            iWs.GetFocusWindowGroup() == aOptions.iForegroundGroup;
 }
 
@@ -466,9 +485,12 @@ TInt CIndexedDisplay::PresentFastIndexed(const TUint8* aData, TUint aBytes,
 {
     if (!ValidSpan(aData, aBytes, aStride, iSize.iWidth))
         return KErrArgument;
-    if (iSize != TSize(320, 240) || iScreenSize != TSize(640, 480) ||
-        !CanWriteLcd(aOptions))
+    if (iSize != TSize(320, 240) || iScreenSize != TSize(640, 480))
+        return PresentIndexedFallback(aData, aBytes, aStride);
+    if (!CanWriteLcd(aOptions))
     {
+        if (aOptions.iZoom == EFastFull && !(aOptions.iVisibilityRequest & 1))
+            aOptions.iZoom = ENative;
         iVerifiedLcd = 0;
         return PresentIndexedFallback(aData, aBytes, aStride);
     }
@@ -502,12 +524,8 @@ TInt CIndexedDisplay::PresentFastIndexed(const TUint8* aData, TUint aBytes,
         return KErrNone;
     }
 
-    // The GUI switches modes before opening a menu, then waits for this
-    // latch to clear. Check the mode again after claiming the latch.
-    aOptions.iDirectBusy = ETrue;
     if (!CanWriteLcd(aOptions))
     {
-        aOptions.iDirectBusy = EFalse;
         iVerifiedLcd = 0;
         return PresentIndexedFallback(aData, aBytes, aStride);
     }
@@ -517,7 +535,6 @@ TInt CIndexedDisplay::PresentFastIndexed(const TUint8* aData, TUint aBytes,
         DoubleIndexedRow(aData + y * aStride, reinterpret_cast<TUint16*>(row), 320, iPairs);
         Mem::Copy(row + 640, row, 640);
     }
-    aOptions.iDirectBusy = EFalse;
     ++iDirectLcdFrames;
     iNeedsFullPresent = ETrue; // The Window Server backup is now stale.
     return KErrNone;

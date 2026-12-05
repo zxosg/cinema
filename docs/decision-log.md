@@ -56,3 +56,13 @@ Limit this experiment to the original netBook geometry and keep conventional
 Window Server presentation available. Opening Cinema's menu returns playback
 to 1:1, with audio continuing. Repaint from the decoded frame on fallback so a
 saved LCD region cannot overwrite a menu or another window.
+
+## Cinema 0.2.8 window handoff
+
+The 0.2.7 hardware run showed that changing zoom before showing a menu could
+leave the worker's foreground window covering the menu. Hide the window and
+wait for a Window Server acknowledgement before drawing the menu. Keep the
+video hidden until a zoom is explicitly selected so a submenu or dialog
+cannot race the worker's next frame. Continue audio and skip presentation
+while hidden. Hide and release the worker window on exit, then repaint the
+app view from the UI process.
