@@ -326,3 +326,9 @@ The native EIKON application, resource file and playback worker cross-built on S
 All nine host tests passed. The converter suite covers a silent source and a source with a short 44.1 kHz soundtrack. Both outputs are 320×240 Cinepak AVI at the requested frame rate. Each one-second fixture has exactly 8,000 mono PCM samples at 8 kHz, with silence for missing or ended audio.
 
 PLPTools transferred the SIS to `E:\Cinema.sis` and verified it by reading the file back. **Installation, EIKON controls and removal on the netBook are pending.** Prior Phase 6 device runs used the standalone player. Use the [native app checklist](native-app.md) to validate the packaged interface.
+
+### EIKON file picker crash
+
+On Cinema 0.1.0, File → Open produced `USER 22` on the netBook. The panic indicates an out-of-range position in an 8-bit descriptor. Cinema passed an empty path to the R5 dialog, while the working PatiSonic picker supplies a drive-qualified path. An empty starting path is the likely trigger. [USER panic reference](https://docs.huihoo.com/symbian/s60-5th-edition-cpp-developers-library-v2.1/GUID-35228542-8C95-4849-A73F-2B4F082F0C44/sdk/doc_source/reference/SystemPanics/UserPanics.html)
+
+Cinema 0.1.1 seeds the picker with C: on first use and remembers the selected folder. It checks the AVI extension after the dialog returns. The new SIS cross-built and its resource and payload checks passed. Device validation remains pending.

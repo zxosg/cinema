@@ -138,11 +138,20 @@ private:
             iEikonEnv->InfoMsg(_L("Stop the current video first"));
             return;
         }
-        TFileName input;
+        // The R5 picker expects a drive-qualified starting path.
+        TFileName input(iLastFolder);
+        if (!input.Length())
+            input.Copy(_L("C:\\"));
         CEikFileOpenDialog* dialog = new(ELeave) CEikFileOpenDialog(&input);
-        dialog->SetRequiredExtension(&KAviExtension());
         if (dialog->ExecuteLD(R_EIK_DIALOG_FILE_OPEN))
         {
+            TParsePtrC selected(input);
+            iLastFolder.Copy(selected.DriveAndPath());
+            if (selected.Ext().CompareF(KAviExtension) != 0)
+            {
+                iEikonEnv->InfoMsg(_L("Choose an AVI file"));
+                return;
+            }
             TRAPD(error, iProcess->StartL(input));
             if (error != KErrNone)
             {
@@ -156,6 +165,7 @@ private:
 
     CPlayerProcess* iProcess;
     CCinemaView* iView;
+    TFileName iLastFolder;
 };
 
 class CCinemaDocument : public CEikDocument
