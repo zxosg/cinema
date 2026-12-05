@@ -46,4 +46,12 @@ The portable `src/pcm_alaw.cpp` converter validates capacity and PCM alignment b
 
 The driver's played-sample count controls video time while audio is active. The portable `PlaybackClock` expresses frame deadlines in sample units and carries the rational frame-rate remainder between frames. The player decodes a frame and can upload it before its deadline. It presents at or after the deadline and drops presentation when the next frame is already due. Decoding still updates the reference surface for skipped presentations. When audio has fully drained, the R5 monotonic tick count advances any remaining video from the final audio position.
 
-The standalone launcher looks for `Cinema.avi` at the root of C:, D: and E:, in that order. This build supports AVI 1.0 files with both stream starts at zero, up to 320×240, 8 kHz mono PCM, and individual compressed video packets up to 256 KiB. File selection, pause, seek and exit controls belong to the later EIKON phase.
+The original Phase 5 launcher looks for `Cinema.avi` at the root of C:, D: and E:, in that order. This build supports AVI 1.0 files with both stream starts at zero, up to 320×240, 8 kHz mono PCM, and individual compressed video packets up to 256 KiB. File selection, pause, seek and exit controls belong to the later EIKON phase.
+
+## Phase 6 indexed decode and I/O profiling
+
+The portable decoder can also bind an 8-bit surface and borrow the R5 display's RGB444 palette table for the sequence. It converts each codebook entry to palette indices when that entry changes. V1 and V4 drawing then write indices directly. The display backend uploads indexed scanlines without per-pixel conversion. The 320×240 playback surface shrinks from 225 KiB to 75 KiB. RGB24 remains available for reference comparisons and the separate Phase 3 display probe.
+
+Each AVI cursor can reuse payload bytes found in its structural read cache. The player logs actual file-server read calls and ticks separately for each cursor, including startup/header reads. It also reports how many payload bytes the cache supplied. Reads stay positional and bounded by the validated AVI spans.
+
+The diagnostic launcher prefers the drive it was launched from when that drive is C:, D: or E:. It then tries the other fixture paths. Both the launch drive and the actual input drive appear in the report.

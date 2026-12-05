@@ -7,8 +7,8 @@
 
 namespace cinema
 {
-// Cache small structural reads separately for each AVI reader. Payloads are
-// read directly into caller-owned buffers at their file offsets.
+// Cache structural reads separately for each AVI reader. Payload reads
+// reuse cached bytes and read the rest directly into caller-owned buffers.
 class AviFileSource : public AviSource
 {
 public:
@@ -17,11 +17,17 @@ public:
     AviOffset Size() const { return iSize; }
     bool Read(AviOffset aOffset, AviByte* aData, unsigned int aCount);
     TInt ReadExact(AviOffset aOffset, TUint8* aData, TUint aCount);
+    TUint ReadTicks() const { return iReadTicks; }
+    TUint ReadCalls() const { return iReadCalls; }
+    TUint CachedPayloadBytes() const { return iCachedPayloadBytes; }
 
 private:
+    TInt ReadAt(TUint aOffset, TDes8& aBuffer, TUint aCount);
+
     RFile& iFile;
     TUint iSize;
     TUint iCacheStart;
+    TUint iReadTicks, iReadCalls, iCachedPayloadBytes;
     TBuf8<8192> iCache;
 };
 }

@@ -80,12 +80,33 @@ CinepakByte Clip(int value)
 }
 
 CinepakDecoder::CinepakDecoder()
-    : pixels_(0), width_(0), height_(0), stride_(0), ready_(false), previousFrame_(false)
+    : pixels_(0), palette_(0), width_(0), height_(0), pixelBytes_(3), stride_(0),
+      ready_(false), previousFrame_(false)
 {
 }
 
 CinepakResult CinepakDecoder::Reset(CinepakByte* pixels, unsigned long bytes,
                                    unsigned int width, unsigned int height, unsigned long stride)
+{
+    return Bind(pixels, bytes, width, height, stride, 0);
+}
+
+CinepakResult CinepakDecoder::ResetIndexed(CinepakByte* pixels, unsigned long bytes,
+                                          unsigned int width, unsigned int height,
+                                          unsigned long stride, const CinepakByte* palette,
+                                          unsigned int entries)
+{
+    if (!palette || entries != PaletteEntries)
+    {
+        ready_ = false;
+        return CinepakInvalid;
+    }
+    return Bind(pixels, bytes, width, height, stride, palette);
+}
+
+CinepakResult CinepakDecoder::Bind(CinepakByte* pixels, unsigned long bytes,
+                                  unsigned int width, unsigned int height,
+                                  unsigned long stride, const CinepakByte* palette)
 {
     ready_ = false;
     previousFrame_ = false;
@@ -93,7 +114,8 @@ CinepakResult CinepakDecoder::Reset(CinepakByte* pixels, unsigned long bytes,
         return CinepakInvalid;
     if (width > 65535U || height > 65535U || (width & 3) || (height & 3))
         return CinepakUnsupported;
-    const unsigned long row = 3UL * width;
+    const unsigned int pixelBytes = palette ? 1 : 3;
+    const unsigned long row = static_cast<unsigned long>(pixelBytes) * width;
     if (stride < row || bytes < row || height - 1UL > (bytes - row) / stride)
         return CinepakInvalid;
 
@@ -107,6 +129,8 @@ CinepakResult CinepakDecoder::Reset(CinepakByte* pixels, unsigned long bytes,
         }
     }
     pixels_ = pixels;
+    palette_ = palette;
+    pixelBytes_ = pixelBytes;
     width_ = width;
     height_ = height;
     stride_ = stride;
@@ -146,10 +170,18 @@ bool CinepakDecoder::LoadBook(Vector* book, unsigned int kind,
         for (unsigned int i = 0; i < 4; ++i)
         {
             const int y = entry[i];
-            Color& color = book[index].pixels[i];
-            color.red = Clip(y + 2 * v);
-            color.green = Clip(y - halfU - v);
-            color.blue = Clip(y + 2 * u);
+            const unsigned int red = Clip(y + 2 * v);
+            const unsigned int green = Clip(y - halfU - v);
+            const unsigned int blue = Clip(y + 2 * u);
+            CinepakByte* pixels = book[index].pixels;
+            if (palette_)
+                pixels[i] = palette_[((red & 0xf0) << 4) | (green & 0xf0) | (blue >> 4)];
+            else
+            {
+                pixels[3 * i] = red;
+                pixels[3 * i + 1] = green;
+                pixels[3 * i + 2] = blue;
+            }
         }
         book[index].defined = true;
     }
@@ -158,16 +190,39 @@ bool CinepakDecoder::LoadBook(Vector* book, unsigned int kind,
 
 void CinepakDecoder::DrawVector(const Vector& vector, CinepakByte* destination, unsigned int scale)
 {
+    if (palette_)
+    {
+        const CinepakByte* colors = vector.pixels;
+        if (scale == 1)
+        {
+            destination[0] = colors[0];
+            destination[1] = colors[1];
+            destination[stride_] = colors[2];
+            destination[stride_ + 1] = colors[3];
+        }
+        else
+        {
+            for (unsigned int y = 0; y < 4; ++y)
+            {
+                CinepakByte* row = destination + stride_ * y;
+                const unsigned int pair = y & 2;
+                row[0] = row[1] = colors[pair];
+                row[2] = row[3] = colors[pair + 1];
+            }
+        }
+        return;
+    }
+
     for (unsigned int y = 0; y < 2 * scale; ++y)
     {
         CinepakByte* row = destination + stride_ * y;
-        const Color* colors = vector.pixels + ((scale == 2 ? y >> 1 : y) << 1);
+        const CinepakByte* colors = vector.pixels + 6 * (scale == 2 ? y >> 1 : y);
         for (unsigned int x = 0; x < 2 * scale; ++x)
         {
-            const Color& color = colors[scale == 2 ? x >> 1 : x];
-            *row++ = color.red;
-            *row++ = color.green;
-            *row++ = color.blue;
+            const CinepakByte* color = colors + 3 * (scale == 2 ? x >> 1 : x);
+            *row++ = color[0];
+            *row++ = color[1];
+            *row++ = color[2];
         }
     }
 }
@@ -200,7 +255,7 @@ bool CinepakDecoder::DrawStrip(const Books& books, unsigned int mode, const Cine
             const CinepakByte* indices = input.Take(detail ? 4 : 1);
             if (!indices)
                 return false;
-            CinepakByte* block = pixels_ + y * stride_ + 3UL * x;
+            CinepakByte* block = pixels_ + y * stride_ + static_cast<unsigned long>(x) * pixelBytes_;
             if (!detail)
             {
                 const Vector& vector = books.v1[indices[0]];
@@ -215,7 +270,7 @@ bool CinepakDecoder::DrawStrip(const Books& books, unsigned int mode, const Cine
                 const Vector& vector = books.v4[indices[quadrant]];
                 if (!vector.defined)
                     return false;
-                DrawVector(vector, block + (quadrant & 1) * 6 +
+                DrawVector(vector, block + (quadrant & 1) * 2 * pixelBytes_ +
                            (quadrant >> 1) * 2 * stride_, 1);
             }
         }

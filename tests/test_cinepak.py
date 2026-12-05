@@ -29,6 +29,14 @@ def wire(packets):
     return b"".join(struct.pack(">I", len(packet)) + packet for packet in packets)
 
 
+def quantize(rgb):
+    palette = bytes((i ^ (i >> 4) ^ (i >> 8)) & 255 for i in range(4096))
+    return bytes(
+        palette[((red & 240) << 4) | (green & 240) | (blue >> 4)]
+        for red, green, blue in zip(rgb[0::3], rgb[1::3], rgb[2::3])
+    )
+
+
 class CinepakTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -43,12 +51,13 @@ class CinepakTest(unittest.TestCase):
             "-o", str(cls.decoder),
         ], check=True)
 
-    def decode(self, width, height, packets, status=0):
+    def decode(self, width, height, packets, status=0, indexed=False):
         path = self.work / "packets.bin"
         path.write_bytes(wire(packets))
-        process = subprocess.run(
-            [self.decoder, str(width), str(height), path], capture_output=True,
-        )
+        command = [self.decoder, str(width), str(height), path]
+        if indexed:
+            command.append("indexed")
+        process = subprocess.run(command, capture_output=True)
         self.assertEqual(process.returncode, status, process.stderr)
         return process.stdout
 
@@ -86,6 +95,9 @@ class CinepakTest(unittest.TestCase):
                     difference = next(i for i, (a, b) in enumerate(zip(actual, expected)) if a != b)
                     self.fail(f"RGB24 mismatch at byte {difference}: {actual[difference]} != {expected[difference]}")
 
+                indexed = self.decode(320, 240, packets, indexed=True)
+                self.assertEqual(indexed, quantize(expected))
+
     def test_selective_gray_skip_and_inheritance(self):
         v1 = segment(0x26, bytes([10, 20, 30, 40]))
         key = frame(8, 8, [
@@ -113,7 +125,9 @@ class CinepakTest(unittest.TestCase):
         new = [50, 60, 70, 80]
         unchanged = rows(original, original)
         updated = rows(original, new) + unchanged
-        self.assertEqual(self.decode(8, 8, [key, delta, b""]), unchanged * 2 + updated * 2)
+        expected = unchanged * 2 + updated * 2
+        self.assertEqual(self.decode(8, 8, [key, delta, b""]), expected)
+        self.assertEqual(self.decode(8, 8, [key, delta, b""], indexed=True), quantize(expected))
 
     def test_rejects_bad_sizes_and_uninitialized_blocks(self):
         good_book = segment(0x22, bytes([10, 20, 30, 40, 0, 0]))

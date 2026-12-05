@@ -25,16 +25,38 @@ static void TraceL(TAny* aContext, TPlaybackStats::TStage aStage)
     User::LeaveIfError(log.Flush());
 }
 
-static TInt OpenInput(RFs& aFs, RFile& aFile, TInt& aDrive)
+static TInt LaunchDrive()
+{
+    const TFileName image = RProcess().FileName();
+    if (image.Length() < 2 || image[1] != ':')
+        return 0;
+    const TInt letter = image[0];
+    return letter >= 'a' && letter <= 'z' ? letter - 'a' + 'A' : letter;
+}
+
+static TInt OpenInput(RFs& aFs, RFile& aFile, TInt aPreferred, TInt& aDrive)
 {
     const TDesC* paths[] = { &KInputC(), &KInputD(), &KInputE() };
-    const TInt drives[] = { 'C', 'D', 'E' };
-    for (TInt index = 0; index < 3; ++index)
+    TInt order[] = { 0, 1, 2 };
+    if (aPreferred == 'D')
     {
+        order[0] = 1;
+        order[1] = 0;
+    }
+    else if (aPreferred == 'E')
+    {
+        order[0] = 2;
+        order[1] = 0;
+        order[2] = 1;
+    }
+
+    for (TInt attempt = 0; attempt < 3; ++attempt)
+    {
+        const TInt index = order[attempt];
         const TInt result = aFile.Open(aFs, *paths[index], EFileRead | EFileShareReadersOnly);
         if (result == KErrNotFound || result == KErrPathNotFound || result == KErrNotReady)
             continue;
-        aDrive = drives[index];
+        aDrive = 'C' + index;
         return result;
     }
     return KErrNotFound;
@@ -54,6 +76,12 @@ static void RecordStatsL(RFile& aLog, const TPlaybackStats& aStats)
     RecordL(aLog, _L8("upload_ticks"), aStats.iUploadTicks);
     RecordL(aLog, _L8("present_ticks"), aStats.iPresentTicks);
     RecordL(aLog, _L8("elapsed_ticks"), aStats.iElapsedTicks);
+    RecordL(aLog, _L8("video_read_ticks"), aStats.iVideoReadTicks);
+    RecordL(aLog, _L8("video_read_calls"), aStats.iVideoReadCalls);
+    RecordL(aLog, _L8("video_cached_payload_bytes"), aStats.iVideoCachedBytes);
+    RecordL(aLog, _L8("audio_read_ticks"), aStats.iAudioReadTicks);
+    RecordL(aLog, _L8("audio_read_calls"), aStats.iAudioReadCalls);
+    RecordL(aLog, _L8("audio_cached_payload_bytes"), aStats.iAudioCachedBytes);
     RecordL(aLog, _L8("max_present_late_samples"), aStats.iMaxLateSamples);
     RecordL(aLog, _L8("audio_accepted"), aStats.iAudioAccepted);
     RecordL(aLog, _L8("audio_played"), aStats.iAudioPlayed);
@@ -68,12 +96,14 @@ static void RunL()
     RFile log;
     User::LeaveIfError(log.Replace(fs, KLog, EFileWrite));
     CleanupClosePushL(log);
-    RecordL(log, _L8("play_log_version"), 1);
+    RecordL(log, _L8("play_log_version"), 2);
     User::LeaveIfError(log.Flush());
 
     RFile input;
     TInt drive = 0;
-    TInt result = OpenInput(fs, input, drive);
+    const TInt preferred = LaunchDrive();
+    TInt result = OpenInput(fs, input, preferred, drive);
+    RecordL(log, _L8("launch_drive"), preferred);
     RecordL(log, _L8("input_drive"), drive);
     RecordL(log, _L8("input_open_status"), result);
     User::LeaveIfError(log.Flush());

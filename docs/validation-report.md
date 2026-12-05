@@ -244,7 +244,7 @@ python3 tests/make_playback_fixtures.py /tmp/cinema-playback-fixtures
 
 The Synology build compiled the portable core and EPOC adapters with GCC `3.0-psion-98r2`, linked against the installed R5 MARM release SDK and verified the resulting E32 image. [Player build log](../artifacts/play-build.log)
 
-[CinemaPlay.exe](../artifacts/CinemaPlay.exe) is 21,864 bytes. SHA-256:
+The version 1 executable on the Phase 5 branch is 21,864 bytes. SHA-256:
 
 ```text
 a83d251d88d146433b23ac983bbb41eeec38b02a7f0d73bc51dbcc94d6d3dbcd
@@ -275,3 +275,33 @@ All six runs reached stage 6 with `play_status=0` and `complete=1`. The driver r
 | `e_15fps` | D: at 12 fps | 144 | 120 | 24 | 10.15 | 112.4 ms |
 
 The E-labelled runs opened D: because the player tries C:, D:, then E:. Both opened a 12 fps file. To isolate E:, leave the test clip only at `E:\Cinema.avi` and check for `input_drive=69` and the intended `video_rate`. The 12 fps C: run was close to full delivery, and the 15 fps D: run dropped more than half its frames. No run presented all source frames. The data does not isolate the cause of the storage-dependent difference. The integration log does not time file reads separately. There is no accompanying flash/beep observation, and neither driver drain nor blit timestamps establish acoustic/visual sync.
+
+## Phase 6 optimized build
+
+```sh
+python3 benchmark/build-over-ssh.py --play
+PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests -v
+python3 tests/make_playback_fixtures.py /tmp/cinema-playback-fixtures
+mkdir -p /tmp/cinema-sustained-fixtures
+for fps in 12 15; do
+    ffmpeg -nostdin -v error -stream_loop 4 \
+        -i "/tmp/cinema-playback-fixtures/Cinema-${fps}fps.avi" -map 0 -c copy \
+        "/tmp/cinema-sustained-fixtures/Cinema-${fps}fps-60s.avi"
+done
+```
+
+[CinemaPlay.exe](../artifacts/CinemaPlay.exe) is 23,472 bytes. The Synology GCC 3.0 build linked and converted the R5 executable and verified its E32 header. SHA-256:
+
+```text
+9f7b643a35023c15553cdbda4a914c96faf2e295ec2739e3aba8cecf013d0d1f
+```
+
+All eight host tests passed. The Cinepak cases also passed under AddressSanitizer and UndefinedBehaviorSanitizer with sandbox-incompatible leak detection disabled. The host suite checks indexed output against a separate palette pass over FFmpeg's RGB24 output at 320×240, 12 and 15 fps. It also checks indexed selective updates, repeat frames, inherited codebooks and row guards. The supplied 60-second files repeat the original Phase 5 fixtures five times without re-encoding. Both passed a host parser and indexed decoder run, reproducing their declared frame and PCM sample counts. The palette table in the test is synthetic, so this verifies equivalence of the two mapping orders. Visual colour quality remains a device check. [Build log](../artifacts/play-build.log)
+
+### NetBook comparison procedure
+
+1. Repeat the two 12-second Phase 5 fixtures on the same drives with version 2. On each drive, place the new executable and intended clip there, rename the clip to `Cinema.avi`, and launch that copy. Check `play_log_version=2`, the reported `input_drive` (67 for C:, 68 for D:, or 69 for E:), and the actual `video_rate`. The launcher prefers its own drive, with fallback if the fixture is absent.
+2. Repeat with the 60-second fixtures. The 12 fps clip contains 720 frames and the 15 fps clip contains 900. Each contains 480,000 audio samples. Save `C:\CinemaPlay.txt` after every run. Record whether each flash and beep appear aligned and whether playback has noticeable gaps.
+3. Compare frames presented and dropped, maximum presentation lateness, audio samples played, and elapsed time. The new `video_read_ticks/calls` and `audio_read_ticks/calls` are cumulative file-server reads, including startup. The `*_cached_payload_bytes` fields show cache reuse. Decode timing now includes palette lookup for changed codebook entries. Upload timing now covers indexed scanline staging.
+
+**Optimized hardware measurements are pending.** The previous six logs are the baseline. The Phase 6 exit depends on sustained delivery and an observed synchronization check, with a run on representative real footage still needed in addition to the synthetic fixtures.

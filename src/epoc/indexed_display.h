@@ -15,6 +15,9 @@ public:
 
     // Copy an RGB24 surface into the staging bitmap. No source bytes are
     // retained. All bounds are checked before the first row is copied.
+    enum { PaletteEntries = 4096 };
+    const TUint8* PaletteIndex() const { return iPaletteIndex; }
+    TInt UploadIndexed(const TUint8* aData, TUint aBytes, TUint aStride);
     TInt UploadRgb24(const TUint8* aData, TUint aBytes, TUint aStride);
     // Present the last successful upload. This submits Window Server work;
     // it does not pace frames to the LCD refresh.
@@ -24,6 +27,7 @@ public:
 
 private:
     explicit CIndexedDisplay(const TSize& aSize);
+    TBool ValidSpan(const TUint8* aData, TUint aBytes, TUint aStride, TUint aRowBytes) const;
     void ConstructL(TSetupTrace aTrace, TAny* aContext);
 
     RWsSession iWs;
@@ -34,7 +38,7 @@ private:
     CWsBitmap* iBitmap;
     HBufC8* iRow;
     TSize iSize;
-    TUint8 iPaletteIndex[4096];
+    TUint8 iPaletteIndex[PaletteEntries];
     TBool iConnected;
     TBool iGroupOpen;
     TBool iWindowOpen;

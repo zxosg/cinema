@@ -37,8 +37,8 @@ class CPlayback : public CBase, public MPcmAudioObserver
 public:
     CPlayback(RFile& aFile, TPlaybackStats& aStats)
         : iFile(aFile), iStats(aStats), iVideoSource(aFile), iAudioSource(aFile),
-          iDisplay(0), iAudio(0), iTimer(0), iRgb(0), iPacket(0), iStride(0),
-          iRgbBytes(0), iAudioOffset(0), iAudioLeft(0), iBlockAlign(0), iQueued(0),
+          iDisplay(0), iAudio(0), iTimer(0), iFrame(0), iPacket(0), iStride(0),
+          iFrameBytes(0), iAudioOffset(0), iAudioLeft(0), iBlockAlign(0), iQueued(0),
           iStartTick(0), iLastAdvance(0), iDrainTick(0), iError(KErrNone),
           iFormat(PcmSigned16LE), iAudioEnd(EFalse), iAudioPending(EFalse),
           iAudioDrained(EFalse), iVideoEnd(EFalse), iStaged(EFalse)
@@ -51,7 +51,13 @@ public:
         delete iAudio;
         delete iDisplay;
         User::Free(iPacket);
-        User::Free(iRgb);
+        User::Free(iFrame);
+        iStats.iVideoReadTicks = iVideoSource.ReadTicks();
+        iStats.iVideoReadCalls = iVideoSource.ReadCalls();
+        iStats.iVideoCachedBytes = iVideoSource.CachedPayloadBytes();
+        iStats.iAudioReadTicks = iAudioSource.ReadTicks();
+        iStats.iAudioReadCalls = iAudioSource.ReadCalls();
+        iStats.iAudioCachedBytes = iAudioSource.CachedPayloadBytes();
     }
 
     void PlayL(TPlaybackStageTrace aTrace, TAny* aContext)
@@ -83,15 +89,15 @@ public:
         iStats.iTickUs = tick.Int();
 
         Mark(TPlaybackStats::EAllocate, aTrace, aContext);
-        iStride = format.width * 3;
-        iRgbBytes = iStride * format.height;
-        iRgb = static_cast<TUint8*>(User::AllocL(iRgbBytes));
+        iStride = format.width;
+        iFrameBytes = iStride * format.height;
+        iFrame = static_cast<TUint8*>(User::AllocL(iFrameBytes));
         iPacket = static_cast<TUint8*>(User::AllocL(KMaxPacket));
-        if (iDecoder.Reset(iRgb, iRgbBytes, format.width, format.height, iStride) != CinepakOk)
-            User::Leave(KErrNotSupported);
-
         Mark(TPlaybackStats::EDisplay, aTrace, aContext);
         iDisplay = CIndexedDisplay::NewL(TSize(format.width, format.height));
+        if (iDecoder.ResetIndexed(iFrame, iFrameBytes, format.width, format.height, iStride,
+                                  iDisplay->PaletteIndex(), CIndexedDisplay::PaletteEntries) != CinepakOk)
+            User::Leave(KErrNotSupported);
         Mark(TPlaybackStats::EAudio, aTrace, aContext);
         iAudio = CPcmAudio::NewL(*this);
         iTimer = CPeriodic::NewL(CActive::EPriorityLow);
@@ -207,7 +213,7 @@ private:
     void UploadL()
     {
         const TUint before = User::TickCount();
-        User::LeaveIfError(iDisplay->UploadRgb24(iRgb, iRgbBytes, iStride));
+        User::LeaveIfError(iDisplay->UploadIndexed(iFrame, iFrameBytes, iStride));
         iStats.iUploadTicks += User::TickCount() - before;
         iStaged = ETrue;
     }
@@ -328,10 +334,10 @@ private:
     CIndexedDisplay* iDisplay;
     CPcmAudio* iAudio;
     CPeriodic* iTimer;
-    TUint8* iRgb;
+    TUint8* iFrame;
     TUint8* iPacket;
     TUint8 iPcm[2 * CPcmAudio::SamplesPerBuffer];
-    TUint iStride, iRgbBytes;
+    TUint iStride, iFrameBytes;
     AviOffset iAudioOffset, iAudioLeft;
     TUint iBlockAlign, iQueued;
     TUint iStartTick, iLastAdvance, iDrainTick;

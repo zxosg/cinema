@@ -2,7 +2,8 @@
 
 namespace cinema
 {
-AviFileSource::AviFileSource(RFile& aFile) : iFile(aFile), iSize(0), iCacheStart(0)
+AviFileSource::AviFileSource(RFile& aFile) : iFile(aFile), iSize(0), iCacheStart(0), iReadTicks(0),
+      iReadCalls(0), iCachedPayloadBytes(0)
 {
 }
 
@@ -10,6 +11,7 @@ void AviFileSource::SetSize(TInt aSize)
 {
     iSize = aSize >= 0 ? aSize : 0;
     iCache.Zero();
+    iReadTicks = iReadCalls = iCachedPayloadBytes = 0;
 }
 
 bool AviFileSource::Read(AviOffset aOffset, AviByte* aData, unsigned int aCount)
@@ -28,7 +30,7 @@ bool AviFileSource::Read(AviOffset aOffset, AviByte* aData, unsigned int aCount)
         const TUint remaining = iSize - iCacheStart;
         const TUint capacity = iCache.MaxLength();
         const TInt amount = remaining < capacity ? remaining : capacity;
-        if (iFile.Read(iCacheStart, iCache, amount) != KErrNone || iCache.Length() != amount)
+        if (ReadAt(iCacheStart, iCache, amount) != KErrNone)
         {
             iCache.Zero();
             return false;
@@ -42,12 +44,35 @@ TInt AviFileSource::ReadExact(AviOffset aOffset, TUint8* aData, TUint aCount)
 {
     if (!aData || aOffset > iSize || aCount > iSize - aOffset)
         return KErrArgument;
+    if (aOffset >= iCacheStart)
+    {
+        const AviOffset relative = aOffset - iCacheStart;
+        const TUint cached = iCache.Length();
+        if (relative < cached)
+        {
+            const TUint available = cached - relative;
+            const TUint take = aCount < available ? aCount : available;
+            Mem::Copy(aData, iCache.Ptr() + relative, take);
+            iCachedPayloadBytes += take;
+            aCount -= take;
+            aOffset += take;
+            aData += take;
+        }
+    }
     if (!aCount)
         return KErrNone;
     TPtr8 buffer(aData, 0, aCount);
-    const TInt error = iFile.Read(aOffset, buffer, aCount);
+    return ReadAt(aOffset, buffer, aCount);
+}
+
+TInt AviFileSource::ReadAt(TUint aOffset, TDes8& aBuffer, TUint aCount)
+{
+    const TUint before = User::TickCount();
+    ++iReadCalls;
+    const TInt error = iFile.Read(aOffset, aBuffer, aCount);
+    iReadTicks += User::TickCount() - before;
     if (error != KErrNone)
         return error;
-    return buffer.Length() == static_cast<TInt>(aCount) ? KErrNone : KErrCorrupt;
+    return aBuffer.Length() == static_cast<TInt>(aCount) ? KErrNone : KErrCorrupt;
 }
 }

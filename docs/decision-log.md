@@ -39,3 +39,7 @@ Use the measured `RDevSound` 8 kHz mono channel through a `CActive` request. Ret
 ## Phase 5 playback clock
 
 Use the played-sample counter validated by the Phase 4 probe as the master clock, keeping completed writes as a separate count. Use independent sequential packet cursors to avoid holding up PCM refill behind a video deadline. Drop late presentation while maintaining Cinepak reference state. Support zero-based streams in the initial playback profile. Leave offset starts and interactive playback controls outside the standalone bring-up executable. Use the Phase 6 device measurements to evaluate missed deadlines, audible gaps and whether decode-to-indexed optimization is needed.
+
+## Phase 6 optimization
+
+Use direct indexed Cinepak output for the netBook. Moving the existing palette lookup into codebook reconstruction preserves the mapping and avoids walking every RGB24 pixel a second time. Reuse existing file-cache bytes before another file-server read. Keep render scheduling and the audio clock as in Phase 5 so the next device logs can compare the changes against the measured baseline. Timing actual file calls will help distinguish storage costs from decode, upload and presentation.

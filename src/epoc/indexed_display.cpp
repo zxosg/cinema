@@ -78,7 +78,7 @@ void CIndexedDisplay::ConstructL(TSetupTrace aTrace, TAny* aContext)
         aTrace(aContext, _L8("palette_lookup"));
     CPalette* palette = CPalette::NewDefaultL(EColor256);
     CleanupStack::PushL(palette);
-    for (TInt index = 0; index < 4096; ++index)
+    for (TInt index = 0; index < PaletteEntries; ++index)
     {
         const TInt red = ((index >> 8) & 15) * 16 + 8;
         const TInt green = ((index >> 4) & 15) * 16 + 8;
@@ -104,12 +104,32 @@ CIndexedDisplay::~CIndexedDisplay()
         iWs.Close();
 }
 
+TBool CIndexedDisplay::ValidSpan(const TUint8* aData, TUint aBytes, TUint aStride,
+                                 TUint aRowBytes) const
+{
+    const TUint lastRow = iSize.iHeight - 1;
+    return aData && aStride >= aRowBytes && aBytes >= aRowBytes &&
+        lastRow <= (aBytes - aRowBytes) / aStride;
+}
+
+TInt CIndexedDisplay::UploadIndexed(const TUint8* aData, TUint aBytes, TUint aStride)
+{
+    const TUint width = iSize.iWidth;
+    if (!ValidSpan(aData, aBytes, aStride, width))
+        return KErrArgument;
+    TPtr8 row = iRow->Des();
+    for (TInt y = 0; y < iSize.iHeight; ++y)
+    {
+        Mem::Copy(&row[0], aData + static_cast<TUint>(y) * aStride, width);
+        iBitmap->SetScanLine(row, y);
+    }
+    iHasFrame = ETrue;
+    return KErrNone;
+}
+
 TInt CIndexedDisplay::UploadRgb24(const TUint8* aData, TUint aBytes, TUint aStride)
 {
-    const TUint rowBytes = 3U * static_cast<TUint>(iSize.iWidth);
-    const TUint lastRow = iSize.iHeight - 1;
-    if (!aData || aStride < rowBytes || aBytes < rowBytes ||
-        lastRow > (aBytes - rowBytes) / aStride)
+    if (!ValidSpan(aData, aBytes, aStride, 3U * static_cast<TUint>(iSize.iWidth)))
         return KErrArgument;
 
     TPtr8 row = iRow->Des();
