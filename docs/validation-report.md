@@ -869,3 +869,15 @@ bevel is drawn inside the existing panel dimensions, and the panel
 requests a two-pixel Window Server shadow. Check the title alignment
 and shadow on the netBook. The platform may render the shadow differently
 from a simulated preview.
+
+## Cinema 0.3.16 playlist navigation
+
+The user reported that Prev and Next were both dimmed with a populated
+playlist. At a single saved item, both old boundary checks disabled the
+buttons. Enable both whenever the saved queue is nonempty. Manual Prev
+and Next wrap at the ends, and either restarts a one-item queue. Natural
+advance still stops at the last item when Loop is off.
+
+Check an empty queue, one saved clip, and a multi-item queue. Try both
+directions at both ends. Verify that pending additions do not enable
+navigation before OK saves them.

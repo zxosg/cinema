@@ -234,12 +234,11 @@ public:
         DrawDeferred();
     }
 
-    void SetNavigation(TBool aPrevious, TBool aNext)
+    void SetNavigation(TBool aEnabled)
     {
-        if (iButtons[2]->IsDimmed() == aPrevious)
-            iButtons[2]->SetDimmed(!aPrevious);
-        if (iButtons[3]->IsDimmed() == aNext)
-            iButtons[3]->SetDimmed(!aNext);
+        for (TInt button = 2; button <= 3; ++button)
+            if (!!iButtons[button]->IsDimmed() == !!aEnabled)
+                iButtons[button]->SetDimmed(!aEnabled);
     }
 
     void SetPlaylistVisible(TBool aVisible) { iPlaylistVisible = aVisible; }
@@ -756,7 +755,7 @@ public:
     {
         BaseConstructL();
         iTrace.Replace(iEikonEnv->FsSession(), _L("C:\\CinemaUi.txt"), EFileWrite);
-        Trace(iTrace, _L8("ui_version"), 315);
+        Trace(iTrace, _L8("ui_version"), 316);
         User::LeaveIfError(iOptions.CreateGlobal(cinema::KViewOptions, 4096, 4096));
         // R5 can expose old page contents when a named chunk is created.
         Mem::FillZ(iOptions.Base(), sizeof(cinema::TViewOptions));
@@ -830,8 +829,7 @@ private:
         self.RecordTapZoom();
         TRAPD(error, self.iView->RefreshL(self.iProcess->Running()));
         self.PositionPlaylist();
-        const TInt from = self.QueuePosition();
-        self.iView->SetNavigation(from > 0, from + 1 < self.iQueue->Count());
+        self.iView->SetNavigation(self.iQueue->Count() > 0);
         if (error != KErrNone)
             Trace(self.iTrace, _L8("refresh_error"), error);
         return 1;
@@ -1095,7 +1093,7 @@ private:
     {
         iMenuResume->Cancel();
         HideVideoForUiL();
-        TRAPD(result, CEikonEnv::InfoWinL(_L("Cinema 0.3.15 | EPOC R5 ARM build 315"),
+        TRAPD(result, CEikonEnv::InfoWinL(_L("Cinema 0.3.16 | EPOC R5 ARM build 316"),
             _L("Cinema contributors | PatiSonic UI | MIT License")));
         RequestVisibility(ETrue);
         User::LeaveIfError(result);
@@ -1285,7 +1283,13 @@ private:
 
     void StepQueueL(TInt aDirection)
     {
-        PlayQueueL(QueuePosition() + aDirection);
+        const TInt count = iQueue->Count();
+        if (!count)
+            return;
+        const TInt from = QueuePosition();
+        const TInt next = from < 0 ? (aDirection < 0 ? count - 1 : 0) :
+            (from + aDirection + count) % count;
+        PlayQueueL(next);
     }
 
     void QueuePathsL(TFileName& aPath, TFileName& aTemp)
