@@ -548,21 +548,8 @@ private:
         const TInt rows[] = {16, 28, 40, 55, 70};
         for (TInt i = 0; i < 5; ++i)
             gc.DrawLine(TPoint(1, GridY(rows[i])), TPoint(Size().iWidth - 1, GridY(rows[i])));
-        const TInt right = Size().iWidth - 1;
-        const TInt bottom = Size().iHeight - 1;
-        for (TInt inset = 0; inset < 2; ++inset)
-        {
-            const TPoint topLeft(inset, inset);
-            const TPoint topRight(right - inset, inset);
-            const TPoint bottomLeft(inset, bottom - inset);
-            const TPoint bottomRight(right - inset, bottom - inset);
-            gc.SetPenColor(inset ? TRgb(238, 241, 245) : TRgb(250, 251, 253));
-            gc.DrawLine(bottomLeft, topLeft);
-            gc.DrawLine(topLeft, topRight);
-            gc.SetPenColor(inset ? TRgb(193, 201, 211) : TRgb(121, 133, 148));
-            gc.DrawLine(topRight, bottomRight);
-            gc.DrawLine(bottomRight, bottomLeft);
-        }
+        gc.SetPenColor(TRgb(0, 0, 0));
+        gc.DrawRect(TRect(TPoint(0, 0), Size()));
     }
 
     CEikAppUi& iUi;
@@ -769,7 +756,7 @@ public:
     {
         BaseConstructL();
         iTrace.Replace(iEikonEnv->FsSession(), _L("C:\\CinemaUi.txt"), EFileWrite);
-        Trace(iTrace, _L8("ui_version"), 314);
+        Trace(iTrace, _L8("ui_version"), 315);
         User::LeaveIfError(iOptions.CreateGlobal(cinema::KViewOptions, 4096, 4096));
         // R5 can expose old page contents when a named chunk is created.
         Mem::FillZ(iOptions.Base(), sizeof(cinema::TViewOptions));
@@ -1108,7 +1095,7 @@ private:
     {
         iMenuResume->Cancel();
         HideVideoForUiL();
-        TRAPD(result, CEikonEnv::InfoWinL(_L("Cinema 0.3.14 | EPOC R5 ARM build 314"),
+        TRAPD(result, CEikonEnv::InfoWinL(_L("Cinema 0.3.15 | EPOC R5 ARM build 315"),
             _L("Cinema contributors | PatiSonic UI | MIT License")));
         RequestVisibility(ETrue);
         User::LeaveIfError(result);
