@@ -149,6 +149,8 @@ public:
     {
         CreateWindowL();
         Window().PointerFilter(EPointerFilterDrag, 0);
+        Window().SetShadowHeight(2);
+        Window().SetShadowDisabled(EFalse);
         iWorkArea = aRect;
         TFontSpec small(_L("Arial"), 6 * 20);
         iSmallFont = iCoeEnv->CreateScreenFontL(small);
@@ -490,7 +492,7 @@ private:
         gc.SetPenStyle(CGraphicsContext::ESolidPen);
         gc.SetPenColor(TRgb(255, 255, 255));
         gc.UseFont(iTitleFont);
-        gc.DrawText(_L("Cinema"), TPoint(4, iTitleFont->AscentInPixels() + 1));
+        gc.DrawText(_L("Cinema"), TPoint(4, iTitleFont->AscentInPixels() + 2));
         gc.DiscardFont();
 
         const TRect close = CloseRect();
@@ -504,7 +506,7 @@ private:
 
         gc.SetPenColor(TRgb(0, 0, 0));
         gc.DrawText(status, GridRect(173, 2, 298, 14),
-                    iSmallFont->AscentInPixels(), CGraphicsContext::ERight, 0);
+                    iSmallFont->AscentInPixels() + 1, CGraphicsContext::ERight, 0);
         gc.DiscardFont();
         DrawRow(gc, _L("File:"), 5, 60, 16, *iLabelFont);
         DrawRow(gc, _L("Format:"), 5, 60, 28, *iLabelFont);
@@ -546,8 +548,21 @@ private:
         const TInt rows[] = {16, 28, 40, 55, 70};
         for (TInt i = 0; i < 5; ++i)
             gc.DrawLine(TPoint(1, GridY(rows[i])), TPoint(Size().iWidth - 1, GridY(rows[i])));
-        gc.SetPenColor(TRgb(27, 38, 48));
-        gc.DrawRect(TRect(TPoint(0, 0), Size()));
+        const TInt right = Size().iWidth - 1;
+        const TInt bottom = Size().iHeight - 1;
+        for (TInt inset = 0; inset < 2; ++inset)
+        {
+            const TPoint topLeft(inset, inset);
+            const TPoint topRight(right - inset, inset);
+            const TPoint bottomLeft(inset, bottom - inset);
+            const TPoint bottomRight(right - inset, bottom - inset);
+            gc.SetPenColor(inset ? TRgb(238, 241, 245) : TRgb(250, 251, 253));
+            gc.DrawLine(bottomLeft, topLeft);
+            gc.DrawLine(topLeft, topRight);
+            gc.SetPenColor(inset ? TRgb(193, 201, 211) : TRgb(121, 133, 148));
+            gc.DrawLine(topRight, bottomRight);
+            gc.DrawLine(bottomRight, bottomLeft);
+        }
     }
 
     CEikAppUi& iUi;
@@ -754,7 +769,7 @@ public:
     {
         BaseConstructL();
         iTrace.Replace(iEikonEnv->FsSession(), _L("C:\\CinemaUi.txt"), EFileWrite);
-        Trace(iTrace, _L8("ui_version"), 313);
+        Trace(iTrace, _L8("ui_version"), 314);
         User::LeaveIfError(iOptions.CreateGlobal(cinema::KViewOptions, 4096, 4096));
         // R5 can expose old page contents when a named chunk is created.
         Mem::FillZ(iOptions.Base(), sizeof(cinema::TViewOptions));
@@ -1093,7 +1108,7 @@ private:
     {
         iMenuResume->Cancel();
         HideVideoForUiL();
-        TRAPD(result, CEikonEnv::InfoWinL(_L("Cinema 0.3.13 | EPOC R5 ARM build 313"),
+        TRAPD(result, CEikonEnv::InfoWinL(_L("Cinema 0.3.14 | EPOC R5 ARM build 314"),
             _L("Cinema contributors | PatiSonic UI | MIT License")));
         RequestVisibility(ETrue);
         User::LeaveIfError(result);

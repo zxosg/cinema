@@ -855,3 +855,17 @@ Esc and while a clip advances automatically. Make the same edits and
 press OK. Restart Cinema and verify the edited queue and selection.
 While the draft is open, main controls and automatic advance should
 continue using the saved queue.
+
+### User validation of 0.3.13
+
+The user confirmed the revised layout and playlist, opening AVI from
+System, display handoffs, the playback performance check, and looping.
+No new frame counters or alternate-depth measurements were supplied.
+
+## Cinema 0.3.14 title alignment and window edge
+
+The Cinema title and playback status move down one pixel. A two-pixel
+bevel is drawn inside the existing panel dimensions, and the panel
+requests a two-pixel Window Server shadow. Check the title alignment
+and shadow on the netBook. The platform may render the shadow differently
+from a simulated preview.
