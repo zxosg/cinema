@@ -281,7 +281,8 @@ public:
         const TUint elapsed = iOptions.iPlayedSamples / 8000;
         if (state == iState && elapsed == iElapsed && iZoom == iOptions.iZoom)
             return;
-        if (state != iState)
+        const TBool stateChanged = state != iState;
+        if (stateChanged)
         {
             const TPtrC text = state == 0 ? _L("Play") : ((state == 1 || (state == 4 && !iOptions.iPauseRequested)) ? _L("Pause") : _L("Resume"));
             iButtons[0]->SetTextL(text);
@@ -298,7 +299,13 @@ public:
             MovePanel(Position());
         iState = state;
         iElapsed = elapsed;
-        DrawDeferred();
+        if (stateChanged || zoomChanged)
+            DrawDeferred();
+        else
+        {
+            Window().Invalidate(ProgressBarRect());
+            Window().Invalidate(ProgressTimeRect());
+        }
     }
 
 private:
@@ -474,10 +481,39 @@ private:
         aGc.SetBrushStyle(CGraphicsContext::ENullBrush);
     }
 
-    void Draw(const TRect&) const
+    TRect ProgressBarRect() const { return GridRect(61, 59, 195, 67); }
+    TRect ProgressTimeRect() const { return GridRect(250, 56, 316, 70); }
+
+    void DrawProgress(CWindowGc& aGc) const
+    {
+        aGc.SetPenStyle(CGraphicsContext::ESolidPen);
+        aGc.SetPenColor(TRgb(0, 0, 0));
+        TBuf<40> time;
+        time.Format(_L("%u:%02u / "), iElapsed / 60, iElapsed % 60);
+        if (iTotal)
+            time.AppendFormat(_L("%u:%02u"), iTotal / 60, iTotal % 60);
+        else
+            time.Append(_L("--:--"));
+        DrawRow(aGc, _L("Time/Total:"), 202, 249, 56, *iLabelFont);
+        DrawRow(aGc, time, 250, 316, 56, *iSmallFont, CGraphicsContext::ERight);
+        aGc.SetPenStyle(CGraphicsContext::ENullPen);
+        const TRect progressBar = ProgressBarRect();
+        const TUint elapsed = iElapsed < iTotal ? iElapsed : iTotal;
+        DrawMeter(aGc, progressBar, iTotal ? progressBar.Width() * elapsed / iTotal : 0);
+    }
+
+    void Draw(const TRect& aRect) const
     {
         CWindowGc& gc = SystemGc();
         gc.SetBrushColor(TRgb(255, 255, 255));
+        const TRect progress = GridRect(61, 56, 316, 70);
+        if (aRect.iTl.iX >= progress.iTl.iX && aRect.iTl.iY >= progress.iTl.iY &&
+            aRect.iBr.iX <= progress.iBr.iX && aRect.iBr.iY <= progress.iBr.iY)
+        {
+            gc.Clear(aRect);
+            DrawProgress(gc);
+            return;
+        }
         gc.Clear();
         gc.SetPenStyle(CGraphicsContext::ENullPen);
         gc.SetBrushStyle(CGraphicsContext::ESolidBrush);
@@ -528,20 +564,10 @@ private:
         DrawRow(gc, volume, 198, 235, 41, *iSmallFont, CGraphicsContext::ERight);
         DrawRow(gc, _L("Loop:"), 247, 275, 41, *iLabelFont);
         DrawRow(gc, iLoopEnabled ? _L("On") : _L("Off"), 278, 316, 41, *iSmallFont, CGraphicsContext::ERight);
-        TBuf<40> time;
-        time.Format(_L("%u:%02u / "), iElapsed / 60, iElapsed % 60);
-        if (iTotal)
-            time.AppendFormat(_L("%u:%02u"), iTotal / 60, iTotal % 60);
-        else
-            time.Append(_L("--:--"));
-        DrawRow(gc, _L("Time/Total:"), 202, 249, 56, *iLabelFont);
-        DrawRow(gc, time, 250, 316, 56, *iSmallFont, CGraphicsContext::ERight);
-
         gc.SetPenStyle(CGraphicsContext::ENullPen);
         const TRect volumeBar = GridRect(61, 44, 195, 52);
-        const TRect progressBar = GridRect(61, 59, 195, 67);
         DrawMeter(gc, volumeBar, volumeBar.Width() * iVolume / 100);
-        DrawMeter(gc, progressBar, iTotal ? progressBar.Width() * (iElapsed < iTotal ? iElapsed : iTotal) / iTotal : 0);
+        DrawProgress(gc);
         gc.SetPenStyle(CGraphicsContext::ESolidPen);
         gc.SetPenColor(TRgb(205, 205, 205));
         const TInt rows[] = {16, 28, 40, 55, 70};
@@ -755,7 +781,7 @@ public:
     {
         BaseConstructL();
         iTrace.Replace(iEikonEnv->FsSession(), _L("C:\\CinemaUi.txt"), EFileWrite);
-        Trace(iTrace, _L8("ui_version"), 316);
+        Trace(iTrace, _L8("ui_version"), 317);
         User::LeaveIfError(iOptions.CreateGlobal(cinema::KViewOptions, 4096, 4096));
         // R5 can expose old page contents when a named chunk is created.
         Mem::FillZ(iOptions.Base(), sizeof(cinema::TViewOptions));
@@ -1093,7 +1119,7 @@ private:
     {
         iMenuResume->Cancel();
         HideVideoForUiL();
-        TRAPD(result, CEikonEnv::InfoWinL(_L("Cinema 0.3.16 | EPOC R5 ARM build 316"),
+        TRAPD(result, CEikonEnv::InfoWinL(_L("Cinema 0.3.17 | EPOC R5 ARM build 317"),
             _L("Cinema contributors | PatiSonic UI | MIT License")));
         RequestVisibility(ETrue);
         User::LeaveIfError(result);

@@ -881,3 +881,12 @@ advance still stops at the last item when Loop is off.
 Check an empty queue, one saved clip, and a multi-item queue. Try both
 directions at both ends. Verify that pending additions do not enable
 navigation before OK saves them.
+
+## Cinema 0.3.17 progress repaint
+
+The user reported that the entire panel blinked every second. The UI
+called a full redraw whenever the elapsed second changed. In steady
+playback the UI now invalidates only the progress meter and time value.
+Playback state or zoom changes still update their controls.
+Check for flicker during playback and after pausing, seeking and opening
+or closing menus.
