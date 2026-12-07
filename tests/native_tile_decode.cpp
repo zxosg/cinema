@@ -2,6 +2,7 @@
 #include "native_tile.h"
 
 #include <algorithm>
+#include <cstring>
 #include <fstream>
 #include <iostream>
 #include <iterator>
@@ -31,8 +32,9 @@ private:
 
 int main(int argc, char** argv)
 {
-    if (argc != 2)
+    if (argc != 2 && (argc != 3 || std::strcmp(argv[2], "--continuous")))
         return 64;
+    const bool continuous = argc == 3;
     std::ifstream file(argv[1], std::ios::binary);
     Input input(file);
     AviReader reader;
@@ -57,16 +59,20 @@ int main(int argc, char** argv)
         std::vector<VideoByte> data(packet.size ? packet.size : 1);
         if (!input.Read(packet.offset, &data[0], packet.size))
             return 4;
-        if (data[0] == 1 && decoder.Reset(&pixels[0], format.width, format.height) != VideoOk)
+        if (!continuous && data[0] == 1 &&
+            decoder.Reset(&pixels[0], format.width, format.height) != VideoOk)
             return 5;
         if (decoder.Decode(&data[0], packet.size) != VideoOk)
             return 6;
         std::cout.write(reinterpret_cast<const char*>(&pixels[0]), pixels.size());
+        const VideoDamage& damage = decoder.Damage();
+        if (continuous)
+            std::cerr << damage.full << ' ' << (damage.right[0] ? damage.left[0] : 0)
+                      << ' ' << damage.right[0] << '\n';
         // Simulate dropping two presentations between updates. Applying the
         // accumulated spans must reconstruct the latest indexed surface.
         if (frame++ % 3 == 0)
         {
-            const VideoDamage& damage = decoder.Damage();
             if (damage.full)
                 displayed = pixels;
             else

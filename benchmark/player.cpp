@@ -129,14 +129,17 @@ static TBool ReadRenderL(RFs& aFs, TPlaybackRenderOptions& aOptions)
     TBuf8<6> data;
     User::LeaveIfError(file.Read(data));
     if (data.Length() < 3 || data.Length() > 5 ||
-        (data[0] != '1' && data[0] != '3' && (data[0] < '4' || data[0] > '6')) ||
+        (data[0] != '1' && (data[0] < '3' || data[0] > '8')) ||
         data[1] < '0' || data[1] > '3' || (data[2] != '0' && data[2] != '1'))
         User::Leave(KErrArgument);
-    aOptions.iZoom = data[0] >= '4' ? EFastFull : data[0] == '1' ? ENative : EFull;
+    aOptions.iZoom = data[0] == '1' ? ENative :
+        (data[0] >= '4' && data[0] <= '6') ? EFastFull : EFull;
     aOptions.iPaletteMode = data[1] - '0';
     aOptions.iCompact = data[2] == '1';
     aOptions.iNativePrepared = data[0] == '5';
     aOptions.iNativeDamage = data[0] == '6';
+    aOptions.iCompareDisplay = data[0] == '7' || data[0] == '8';
+    aOptions.iWindowedLcd = data[0] == '7';
     TInt flag = 3;
     if (flag < data.Length() && data[flag] == 't')
     {

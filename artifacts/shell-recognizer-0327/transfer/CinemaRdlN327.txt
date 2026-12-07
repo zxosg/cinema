@@ -1,0 +1,8 @@
+tick_us=15625
+load_status=0
+ready=327
+edition=327
+calls=1620
+accepted=1620
+ticks=10
+complete=1

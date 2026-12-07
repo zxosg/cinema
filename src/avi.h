@@ -27,6 +27,7 @@ struct AviFormat
 {
     AviCodec codec;
     unsigned int videoBits;
+    bool nativePatterns;
     AviOffset width, height, videoRate, videoScale, videoStart, videoLength;
     AviOffset audioRate, audioBlockAlign, audioBits;
     AviOffset audioStreamRate, audioScale, audioStart;
@@ -41,12 +42,14 @@ struct AviPacket
 class AviReader
 {
 public:
+    enum { NativePatternBytes = 256 * 5 };
     AviReader();
     AviResult Open(AviSource& source);
     const AviFormat& Format() const { return format_; }
     // Read the initial indexed palette into 256 caller-owned entries.
     // Header inspection never needs to allocate or read the colour table.
     AviResult ReadVideoPalette(PaletteRgb* colours);
+    AviResult ReadNativePatterns(AviByte* table);
     AviResult Next(AviPacket& packet);
 
 private:

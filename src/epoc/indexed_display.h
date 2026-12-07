@@ -8,6 +8,7 @@ namespace cinema
 {
 enum { KControlPanelWidth = 320 };
 enum TZoom { EHalf, ENative, EDouble, EFull, EFastFull };
+enum TMenuHold { EMenuClosed, EMenuWindowed, EMenuFull };
 struct TViewOptions
 {
     volatile TInt iZoom;
@@ -30,6 +31,8 @@ struct TViewOptions
     volatile TInt iAlwaysOnTop, iStopRequested, iDebugLogs;
     volatile TUint iSeekTarget, iSeekRequest, iSeekApplied;
     volatile TInt iPaletteMode;
+    volatile TInt iWindowedLcd;
+    volatile TInt iMenuHold, iMenuApplied, iMenuUiPriority;
 };
 class CWritableIndexedBitmap;
 
@@ -46,7 +49,8 @@ public:
     // retained. All bounds are checked before the first row is copied.
     enum { PaletteEntries = 4096 };
     const TUint8* PaletteIndex() const { return iPaletteIndex; }
-    const TUint16* DoubledIndices() const { return iPairs; }
+    void SetNativePatterns(const TUint8* aTable);
+    void WriteDoubledRows(const TUint8* aData, TUint8* aOut, TUint aWidth, TUint aStride) const;
     const PaletteRgb* PaletteColours() const { return iPaletteColours; }
     TUint PaletteGeneration() const { return iPaletteGeneration; }
     TInt PrepareSize(TSize& aSize);
@@ -57,6 +61,7 @@ public:
     void InvalidatePrepared()
     {
         iVerifiedLcd = 0;
+        InvalidateWindowedLcd();
         iNeedsFullPresent = ETrue;
     }
     // Source-coordinate changes for an already staged exact 2x surface.
@@ -78,9 +83,12 @@ public:
     TInt Present();
     void SetVideoVisible(TBool aVisible);
     void SetBackgroundOverlay(TBool aEnabled);
+    void SetMenuBehind(TBool aEnabled, TInt aUiPriority);
     void SetBlackBorders(TBool aEnabled);
     void SetPanelAnchor(TViewOptions& aOptions, TBool aCanvasOnly = EFalse);
     TBool HasFocusGroup(TInt aGroup);
+    TInt PresentWindowedLcd(const TUint8* aData, TUint aBytes, TUint aStride,
+                           const TViewOptions& aOptions, TBool aPrepared);
     TInt PresentFastIndexed(const TUint8* aData, TUint aBytes, TUint aStride,
                             TViewOptions& aOptions, const TRect* aRects = 0, TInt aCount = -1);
     TUint DirectLcdFrames() const { return iDirectLcdFrames; }
@@ -98,6 +106,11 @@ public:
     TRgb SampleOrigin();
 
 private:
+    enum { LcdProbeCount = 9 };
+    void InvalidateWindowedLcd();
+    void UpdateShadow();
+    void ApplyGroupOrder();
+    const TUint8* WindowedIndexedRow(const TUint8* aData, TUint aStride, TInt aY);
     explicit CIndexedDisplay(const TSize& aSize);
     TBool ValidSpan(const TUint8* aData, TUint aBytes, TUint aStride, TUint aRowBytes) const;
     void ConstructL(TSetupTrace aTrace, TAny* aContext, volatile TInt* aZoom, TBool aOwnFocus);
@@ -127,6 +140,9 @@ private:
     TUint16* iColumns;
     TUint16* iRows;
     TUint16 iPairs[256];
+    TUint16 iBottomPairs[256];
+    TUint8 iSingleIndices[256];
+    TBool iNativePatterns;
     TInt iRowBytes;
     TUint iDirectDoubleUploads, iPartialPresents, iUnchangedPresents;
     TUint iPreparedCopyBytes, iPartialUploads, iUnchangedUploads;
@@ -134,10 +150,15 @@ private:
     TPoint iOrigin, iPanelAnchor;
     TSize iScreenSize, iDrawSize;
     const TUint8* iVerifiedLcd;
+    const TUint8* iWindowedBase;
+    TUint iGeometryGeneration;
+    TUint8 iWindowedProbes[LcdProbeCount];
     TUint iDirectLcdFrames, iLcdVerificationFailures, iDirectLcdBytes, iPartialLcdFrames;
     TPoint iPointerDown, iDragStart, iLastTapPosition;
     TUint iLastTapTick, iDoubleTapTicks;
     TBool iBackgroundOverlay, iTapPending, iPointerMoved;
+    TBool iMenuBehind;
+    TInt iMenuPriority;
     volatile TInt* iZoom;
     TViewOptions* iViewOptions;
     TInt iAppliedZoom, iPreviousZoom;

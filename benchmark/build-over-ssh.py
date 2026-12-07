@@ -23,7 +23,10 @@ def main():
     parser.add_argument("--deploy-run", help="build the isolated serial playback test for this run ID")
     parser.add_argument("--smc-probe", action="store_true", help="enable experimental SMC in the playback test")
     parser.add_argument("--native-probe", action="store_true", help="enable experimental PNT1 in the playback test")
+    parser.add_argument("--windowed-lcd", action="store_true", help="build the windowed LCD display probe")
     options = parser.parse_args()
+    if options.windowed_lcd and not options.display:
+        parser.error("--windowed-lcd requires --display")
     if (options.smc_probe or options.native_probe) and not options.play:
         parser.error("codec probes require --play")
     if options.deploy_run is not None and (
@@ -38,7 +41,7 @@ def main():
     if options.display:
         image_name, log_name = "CinemaDisplay.exe", "display-build.log"
         paths = (directory / "display.cpp", platform / "indexed_display.cpp",
-                 platform / "indexed_display.h", platform / "indexed_scale.h",
+                 platform / "indexed_display.h", platform / "indexed_scale.h", platform / "windowed_lcd_surface.h",
                  platform / "view_options.h", core / "palette_render.h")
         argument = "--display-tar"
     elif options.audio:
@@ -48,7 +51,7 @@ def main():
         argument = "--audio-tar"
     elif options.play:
         image_name, log_name = "CinemaPlay.exe", "play-build.log"
-        paths = (directory / "player.cpp", platform / "indexed_scale.h",
+        paths = (directory / "player.cpp", platform / "indexed_scale.h", platform / "windowed_lcd_surface.h",
                  platform / "view_options.h", platform / "stock_palette.h",
                  core / "video_decoder.h", core / "smc_probe.h", core / "native_tile.h") + tuple(
             component / (stem + suffix)
@@ -70,6 +73,8 @@ def main():
         with tarfile.open(fileobj=archive, mode="w") as sources:
             for path in paths:
                 prefix = ""
+                if options.windowed_lcd and path.name == "display.cpp":
+                    prefix = "#define CINEMA_WINDOWED_LCD_PROBE 1\n"
                 if options.deploy_run and path.name == "player.cpp":
                     prefix = f'#define CINEMA_SERIAL_RUN "{options.deploy_run}"\n'
                 if options.smc_probe and path.name in ("avi.cpp", "avi_playback.cpp"):

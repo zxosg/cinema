@@ -32,6 +32,7 @@ public:
         if (!frame_ || !data || !size || data[0] > 1)
             return VideoInvalid;
         const bool key = *data++ == 1;
+        const bool compareKey = key && previous && !damage_.full;
         --size;
         if (key)
         {
@@ -41,7 +42,8 @@ public:
                 dictionary_[i] = data[i];
             data += DictionaryBytes;
             size -= DictionaryBytes;
-            damage_.full = true;
+            if (!previous)
+                damage_.full = true;
         }
         else if (!previous)
             return VideoInvalid;
@@ -74,43 +76,36 @@ public:
                 const unsigned int run = left < available ? left : available;
                 if (mode)
                 {
-                    if (!damage_.full)
-                        damage_.MarkBand(y, 4 * x, 4 * (x + run));
                     VideoByte* destination = frame_ + static_cast<unsigned long>(y) * width_ + 4 * x;
-                    if (mode == 1)
-                    {
-                        const VideoByte colour = *source;
-                        for (unsigned int row = 0; row < 4; ++row)
-                            for (unsigned int column = 0; column < 4 * run; ++column)
-                                destination[static_cast<unsigned long>(row) * width_ + column] = colour;
-                    }
+                    if (compareKey)
+                        CompareKeyRun(destination, source, mode, run, y, 4 * x);
                     else
                     {
-                        for (unsigned int tile = 0; tile < run; ++tile, destination += 4)
+                        if (!damage_.full)
+                            damage_.MarkBand(y, 4 * x, 4 * (x + run));
+                        if (mode == 1)
                         {
-                            if (mode == 2)
-                            {
-                                CopyTile(destination, source);
-                                source += 16;
-                            }
-                            else if (mode == 4)
-                                CopyTile(destination, dictionary_ + 16 * *source++);
-                            else
-                            {
-                                const VideoByte pair[] = { source[0], source[1] };
-                                unsigned int mask = source[2] | (source[3] << 8);
-                                for (unsigned int row = 0; row < 4; ++row)
-                                {
-                                    VideoByte* out = destination + static_cast<unsigned long>(row) * width_;
-                                    for (unsigned int column = 0; column < 4; ++column)
-                                    {
-                                        out[column] = pair[mask & 1];
-                                        mask >>= 1;
-                                    }
-                                }
-                                source += 4;
-                            }
+                            const VideoByte colour = *source;
+                            for (unsigned int row = 0; row < 4; ++row)
+                                for (unsigned int column = 0; column < 4 * run; ++column)
+                                    destination[static_cast<unsigned long>(row) * width_ + column] = colour;
                         }
+                        else
+                            for (unsigned int tile = 0; tile < run; ++tile, destination += 4)
+                            {
+                                if (mode == 2)
+                                {
+                                    CopyTile(destination, source);
+                                    source += 16;
+                                }
+                                else if (mode == 4)
+                                    CopyTile(destination, dictionary_ + 16 * *source++);
+                                else
+                                {
+                                    WriteMask(destination, width_, source);
+                                    source += 4;
+                                }
+                            }
                     }
                 }
                 x += run;
@@ -130,6 +125,55 @@ public:
     void ClearDamage() { damage_.Clear(true, height_); }
 
 private:
+    static void WriteMask(VideoByte* out, unsigned int stride, const VideoByte* source)
+    {
+        const VideoByte pair[] = { source[0], source[1] };
+        unsigned int mask = source[2] | (source[3] << 8);
+        for (unsigned int row = 0; row < 4; ++row)
+            for (unsigned int column = 0; column < 4; ++column)
+            {
+                out[static_cast<unsigned long>(row) * stride + column] = pair[mask & 1];
+                mask >>= 1;
+            }
+    }
+
+    void CompareKeyRun(VideoByte* out, const VideoByte*& data, unsigned int mode,
+                       unsigned int count, unsigned int y, unsigned int x)
+    {
+        VideoByte expanded[16];
+        if (mode == 1)
+            for (unsigned int i = 0; i < 16; ++i)
+                expanded[i] = *data;
+        for (unsigned int i = 0; i < count; ++i, out += 4, x += 4)
+        {
+            const VideoByte* tile = expanded;
+            if (mode == 2)
+            {
+                tile = data;
+                data += 16;
+            }
+            else if (mode == 4)
+                tile = dictionary_ + 16 * *data++;
+            else if (mode == 3)
+            {
+                WriteMask(expanded, 4, data);
+                data += 4;
+            }
+
+            for (unsigned int row = 0; row < 4; ++row)
+            {
+                const VideoByte* old = out + static_cast<unsigned long>(row) * width_;
+                const VideoByte* next = tile + 4 * row;
+                if (old[0] != next[0] || old[1] != next[1] || old[2] != next[2] || old[3] != next[3])
+                {
+                    CopyTile(out, tile);
+                    damage_.MarkBand(y, x, x + 4);
+                    break;
+                }
+            }
+        }
+    }
+
     void CopyTile(VideoByte* out, const VideoByte* source)
     {
         for (unsigned int row = 0; row < 4; ++row)

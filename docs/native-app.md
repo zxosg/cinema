@@ -41,8 +41,9 @@ The left panel follows the PatiSonic layout pattern of track information above n
 
 Cinema 0.3.9 installs the AVI recognizer with the main SIS. It registers
 the recognizer in `C:\System\Recogs` even when the app is installed on
-another drive. The recognizer checks the container and stream formats
-before claiming an AVI. If the EPOC installer reports a conflict with
+another drive. Since Cinema 0.3.27, the shell association matches the
+`.avi` extension. Cinema checks the container, codecs, PCM audio and
+playback profile when the file is opened. If the EPOC installer reports a conflict with
 the older standalone recognizer, remove that legacy package from
 Add/Remove before installing the bundled version.
 
@@ -50,9 +51,11 @@ Add/Remove before installing the bundled version.
 
 During playback of a 320×240 clip, use **Display → Zoom to → Fast full screen** to
 try direct LCD rendering. Tap the video to return to the previous smaller zoom.
-Opening the menu hides video while audio continues. Video resumes when the
-menu closes and Cinema has focus. Fast full screen resumes at 0.5:1 unless you
-explicitly select the fast mode again.
+Opening the menu pauses playback and suspends direct LCD writes. Windowed
+video holds its frame behind the menu through Window Server, while full-screen playback
+hides the canvas and keeps its zoom. Closing the menu resumes playback
+once Cinema has focus if it was playing before the menu opened. Audio
+already queued to the driver can take a moment to finish.
 `C:\CinemaWorker.txt` reports `direct_lcd_frames` and
 `lcd_verification_failures` after the playback run.
 
@@ -106,11 +109,16 @@ beside the installed app.
 
 ## Cinema 0.3.7 controls and credits
 
-Use **Ctrl+I** or **Playlist → Add AVI** to add an AVI. Playlist
+Use **Ctrl+I** or **Playlist → Add file** to add an AVI. **Add folder**
+takes an absolute path such as `D:\Video` and adds supported AVIs from
+that folder in filename order without duplicating playlist entries. Playlist
 rows use 8-point Arial. Up and Down move the selection while the
 playlist is open. Left and Right still seek, and the Playback menu has
-Back and Forward commands for five-second jumps.
+Back and Forward commands for five-second jumps. **N/P** select the next
+or previous clip. Ctrl+N and Ctrl+Shift+N also work.
 
+**1/2/3** choose half, native, and double zoom. **D** cycles nearest colour,
+Bayer 2×2, and Bayer 4×4 for clips with adjustable colours.
 The Zoom button can select 2:1. If the enlarged canvas cannot fit above
 the controls, it is centered on the screen. Tap it to go back to the
 smaller zoom. The selected zoom is reused across clips and playlist
@@ -158,3 +166,12 @@ priority and keeps that priority across focus changes.
 **About → Debug logs** controls both Cinema log files and defaults to off.
 Cinema appends diagnostic output when enabled and preserves existing logs
 when turned off. The Always on top and logging settings are saved on exit.
+
+Starting with 0.3.22, each worker trace in `C:\CinemaWorker.txt` starts with
+`clip_path`. Backslashes are doubled and non-ASCII characters are escaped as
+`\uXXXX` UTF-16 code units. After playback, the worker records the AVI size,
+codec, source dimensions, video bit depth, frame count declared in the AVI
+header, and PCM sample rate and bit depth. Codec IDs are 1 for Cinepak, 2 for
+MS Video 1, 3 for SMC, and 4 for PNT1. Divide `clip_video_rate` by
+`clip_video_scale` for the nominal frame rate. The same trace includes video
+and audio read times in ticks, call counts, and the presentation summary.

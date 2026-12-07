@@ -7,6 +7,7 @@ import itertools
 from pathlib import Path
 import struct
 import subprocess
+import tempfile
 
 from native_tile_budget import changed_tiles, classify
 
@@ -48,7 +49,7 @@ def stream_header(kind, handler, scale, rate, length, buffer, sample_size, width
                        0, 0, width, height)
 
 
-def make_avi(packets, pcm, fps):
+def make_avi(packets, pcm, fps, patterns=b""):
     frame_count = len(packets)
     sample_count = frame_count * SAMPLE_RATE // fps
     if len(pcm) != 2 * sample_count:
@@ -58,12 +59,15 @@ def make_avi(packets, pcm, fps):
     audio_buffer = 2 * ((SAMPLE_RATE + fps - 1) // fps)
     main = struct.pack("<14I", round(1_000_000 / fps), 0, 0, 0x110, frame_count, 0,
                        2, max(largest, audio_buffer), WIDTH, HEIGHT, 0, 0, 0, 0)
-    video = stream_header(b"vids", FOURCC, 1, fps, frame_count, largest, 0, WIDTH, HEIGHT)
+    if patterns and len(patterns) != 256 * 5:
+        raise ValueError("invalid display pattern table")
+    fourcc = b"PNT2" if patterns else FOURCC
+    video = stream_header(b"vids", fourcc, 1, fps, frame_count, largest, 0, WIDTH, HEIGHT)
     audio = stream_header(b"auds", bytes(4), 2, SAMPLE_RATE * 2, sample_count, audio_buffer, 2)
-    bitmap = struct.pack("<IiiHH4sIiiII", 40, WIDTH, HEIGHT, 1, 8, FOURCC, largest, 0, 0, 0, 0)
+    bitmap = struct.pack("<IiiHH4sIiiII", 40, WIDTH, HEIGHT, 1, 8, fourcc, largest, 0, 0, 0, 0)
     wave = struct.pack("<HHIIHH", 1, 1, SAMPLE_RATE, SAMPLE_RATE * 2, 2, 16)
     headers = chunk(b"avih", main)
-    headers += chunk(b"LIST", b"strl" + chunk(b"strh", video) + chunk(b"strf", bitmap))
+    headers += chunk(b"LIST", b"strl" + chunk(b"strh", video) + chunk(b"strf", bitmap + patterns))
     headers += chunk(b"LIST", b"strl" + chunk(b"strh", audio) + chunk(b"strf", wave))
 
     media = bytearray(b"movi")
@@ -79,6 +83,21 @@ def make_avi(packets, pcm, fps):
                  chunk(b"LIST", media) + chunk(b"idx1", index))
 
 
+def encode_groups(frames, fps):
+    for start in range(0, len(frames), fps):
+        group = frames[start:start + fps]
+        # A dictionary hit saves 15 literal bytes or three two-colour bytes.
+        savings = Counter()
+        for blocks in group:
+            for tile in blocks:
+                if tile is not None:
+                    colours = len(set(tile))
+                    if colours > 1:
+                        savings[tile] += 3 if colours == 2 else 15
+        dictionary = {tile: i for i, (tile, _) in enumerate(savings.most_common(256))}
+        yield from (encode_tiles(blocks, dictionary, i == 0) for i, blocks in enumerate(group))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("renderer", type=Path, help="compiled palette_reference executable")
@@ -86,22 +105,29 @@ def main():
     parser.add_argument("audio", type=Path, help="source with matching 8 kHz mono PCM")
     parser.add_argument("output", type=Path)
     parser.add_argument("--fps", type=int, choices=(12, 15, 20, 25), default=15)
+    parser.add_argument("--tile-hold", type=int, choices=range(13), default=0,
+                        help="retain near-unchanged RGB tiles within this RMS tolerance (default 0)")
+    parser.add_argument("--display-palette", type=Path, help="256 RGB24 colours for display dithering")
     args = parser.parse_args()
-    with args.source.open("rb") as source:
-        pixels = subprocess.check_output(
-            [str(args.renderer.resolve()), "--indices", "1"], stdin=source)
+    render = [str(args.renderer.resolve()), "--indices", "1"]
+    patterns = b""
+    with tempfile.TemporaryDirectory() as scratch, args.source.open("rb") as source:
+        table = Path(scratch) / "patterns.bin"
+        if args.display_palette:
+            render = [render[0], "--patterns", str(args.display_palette), str(table)]
+        if args.display_palette or args.tile_hold:
+            render.extend((str(args.fps), str(args.tile_hold)))
+        pixels = subprocess.check_output(render, stdin=source)
+        if args.display_palette:
+            patterns = table.read_bytes()
     if not pixels:
         parser.error("the source contains no frames")
     pcm = subprocess.check_output(["ffmpeg", "-nostdin", "-v", "error", "-i", args.audio,
                                    "-map", "0:a:0", "-ac", "1", "-ar", str(SAMPLE_RATE),
                                    "-c:a", "pcm_s16le", "-f", "s16le", "-"])
     frames = list(changed_tiles(pixels, WIDTH, HEIGHT, args.fps))
-    frequencies = Counter(tile for blocks in frames for tile in blocks
-                          if tile is not None and len(set(tile)) > 1)
-    dictionary = {tile: i for i, (tile, _) in enumerate(frequencies.most_common(256))}
-    packets = [encode_tiles(blocks, dictionary, i % args.fps == 0)
-               for i, blocks in enumerate(frames)]
-    avi = make_avi(packets, pcm, args.fps)
+    packets = list(encode_groups(frames, args.fps))
+    avi = make_avi(packets, pcm, args.fps, patterns)
     args.output.write_bytes(avi)
     seconds = len(packets) / args.fps
     bitrate = sum(map(len, packets)) * 8 / seconds / 1000

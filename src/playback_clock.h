@@ -3,6 +3,7 @@
 
 namespace cinema
 {
+struct AviFormat;
 // Video deadlines expressed in samples of an 8 kHz master clock. The
 // remainder is carried between frames so fractional rates do not drift.
 class PlaybackClock
@@ -11,6 +12,7 @@ public:
     enum Decision { Wait, Present, Drop };
     PlaybackClock();
     bool Reset(unsigned long rate, unsigned long scale);
+    bool Reset(const AviFormat& format);
     unsigned long Deadline() const { return deadline_; }
     Decision At(unsigned long samples) const;
     bool Advance();

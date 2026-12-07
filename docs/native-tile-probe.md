@@ -1,7 +1,8 @@
 # Native Psion tile playback probe
 
-PNT1 is a benchmark-only AVI codec for 320×240 stock netBook EColor256
-pixels. The encoder converts RGB to the stock palette and applies Bayer
+PNT1 is an experimental AVI codec for 320×240 stock netBook EColor256
+pixels. Cinema 0.3.21 can open it from the player, playlist, or file
+recognizer. The encoder converts RGB to the stock palette and applies Bayer
 4×4 at source resolution. The decoder reconstructs those indices into a
 persistent 320×240 surface. Fast Full doubles the indices to 640×480
 through the existing, verified direct-LCD path. The probe checks the
@@ -35,9 +36,10 @@ right, top to bottom. Command runs may cross a row of tiles.
 
 The probe rejects truncated payloads, reserved commands, trailing data,
 out-of-bounds runs and deltas without valid prior state. The offline
-encoder chooses a single dictionary from frequent tiles and sends it
-with each keyframe. That repeats 4 KiB of data every second and allows a
-fresh decoder to restart at any indexed keyframe.
+encoder chooses a dictionary for each keyframe and its following deltas.
+It ranks tiles by the payload bytes a dictionary hit would save. Each
+keyframe carries 4 KiB of dictionary data, so a fresh decoder can restart
+at any indexed keyframe.
 
 ## Verify and reproduce
 
@@ -53,9 +55,47 @@ python3 tools/convert.py input.mp4 output-pnt1.avi --codec pnt1 --fps 15
 The converter fits the picture inside 320×240 with letterboxing as
 needed. It converts the audio to 8 kHz mono PCM, or supplies silence
 if the source has no audio. PNT1 accepts 12, 15, 20, and 25 fps.
+For an optional bitrate reduction, add `--tile-hold 8`. The encoder
+can retain a near-unchanged tile until its source RGB difference exceeds
+the tolerance or the next keyframe refreshes it. Zero is the default.
 The experimental encoder buffers the clip in memory, so start with
-short clips. To play it on the Psion, build the benchmark decoder via
-`--native-probe` as shown below.
+short clips. Install Cinema 0.3.21, copy the AVI to a folder on the
+Psion, and open it in Cinema. Use Fast Full for the direct-LCD path;
+the live colour controls are disabled for PNT1 because dithering is
+already encoded. Use `--native-probe` as shown below to collect timings
+with the standalone benchmark.
+
+### Dither at display resolution
+
+Cinema 0.3.23 supports an opt-in PNT2 profile of the same tile codec.
+
+```sh
+python3 tools/convert.py input.mp4 output-pnt2.avi --codec pnt2 --fps 15 --tile-hold 8
+```
+
+The encoder builds a palette for the clip and matches each colour to an
+ordered 2×2 pattern in the netBook's stock palette. It writes one colour
+code per source pixel. At exact 2× zoom, including Fast Full for 320×240
+video, Cinema uses two packed lookup rows to expand those codes directly
+to display pixels. At other zooms it uses the nearest stock index.
+The pattern stays aligned to the image and skipped tiles retain their
+colour codes. The PNT2 bitmap format appends 256 five-byte entries to
+the 40-byte AVI bitmap header. Each entry contains the nearest index,
+then the four dither indices in row-major order. Tile packets use the
+same layout as PNT1. Existing PNT1 clips keep their encoded colours.
+
+The interactive `~/cinema-convert.sh` reads its Cinema profile menu from
+`tools/convert.py --list-profiles`. Use `~/cinema-convert.sh --cinema --help`
+to see all current project options and `~/cinema-convert.sh --cinema`
+followed by converter arguments to run a conversion directly.
+
+`--display-colours 96` limits the clip palette to 96 colours instead of
+256. For 780 frames from the TV Motion MP4 at 320×240, 15 fps, and
+`--tile-hold 8`, the legacy PNT1 encode was 27.47 MB with a 6.22 Mb/s
+one-second video peak. PNT2 at 256 colours was 27.24 MB with a 6.19 Mb/s
+peak, and at 96 colours it was 26.87 MB with a 6.10 Mb/s peak.
+These are encoder measurements. Playback speed and perceived quality
+for PNT2 still need a netBook run.
 
 ### Reproduce the benchmark fixtures
 
@@ -312,3 +352,180 @@ The pause remains opt-in.
 
 [No-delay control](../artifacts/netbook/eea6d9d50d1572e6/Result-no-delay.txt) ·
 [500 ms device trace](../artifacts/netbook/eea6d9d50d1572e6/Result-eea6d9d50d1572e6.txt)
+
+## Real-footage compression and playback check
+
+The source was a 12-second excerpt starting at 00:15 in the local TV
+motion and colour demo. It was normalized to 320×240 with the Cinema
+converter. All AVI storage rates include 8 kHz mono PCM. Video bitrates
+exclude audio and container overhead.
+
+| Codec and rate | Video average kb/s | Video peak 1 s kb/s | AVI MB/min |
+|---|---:|---:|---:|
+| Cinepak, 15 fps | 633.1 | 853.2 | 5.84 |
+| PNT1, 15 fps | 2780.3 | 5746.5 | 21.86 |
+| Cinepak, 25 fps | 871.8 | 1100.7 | 7.65 |
+| PNT1, 25 fps | 3600.4 | 7998.2 | 28.04 |
+
+The current PNT1 encoder used 4.4× Cinepak's video bitrate at 15 fps.
+Literal tiles accounted for 96.7% of the PNT1 video bytes at both
+rates. As a host estimate, compressing each 25 fps PNT1 packet with
+LZ4 and keeping the smaller representation gave about 3014 kb/s
+including a four-byte size field per packet. More compact literal
+coding alone offers a limited reduction on this clip.
+
+An offline experiment held the last emitted 4×4 tile when changes in
+its original RGB pixels stayed within both a per-channel RMS threshold
+and a maximum channel change of three times that threshold. The
+comparison used the last emitted tile as its reference, so small
+skipped changes could not accumulate indefinitely. Keyframes refreshed
+all tiles. The resulting packets used the existing PNT1 commands.
+
+| RGB RMS threshold (0–255) | Video kb/s at 25 fps | RGB PSNR vs source, dB |
+|---|---:|---:|
+| 0, current encoder output | 3600.4 | 23.96 |
+| 3 | 1979.1 | 23.94 |
+| 5 | 1482.3 | 23.91 |
+| 8 | 1138.6 | 23.86 |
+| 12 | 906.8 | 23.78 |
+
+The PSNR measurements include the stock Bayer conversion in every
+variant. Average pixel metrics do not characterize visible trails or
+changes at moving edges.
+
+### netBook check at 25 fps
+
+For the device run, a two-second section of the real-footage excerpt
+was transferred via nine PLP parts and verified by readback. The netBook
+assembled four copies into an eight-second AVI before timing. The
+clip used 3052.2 kb/s average and 3393.0 kb/s peak over one second,
+so this run covered a higher bitrate than the synthetic probe. The
+8 Mb/s host peak was outside the selected device section.
+
+| Metric | Real-footage run |
+|---|---:|
+| Frames presented / decoded | 157 / 200 |
+| Presented frames per logged second | 19.82 |
+| Frames dropped | 43 |
+| Video read, average / p95 | 12.73 / 31.25 ms |
+| Decode, average / p95 | 3.28 / 15.63 ms |
+| Presentation, average / p95 | 15.63 / 31.25 ms |
+| Audio samples played | 64,000 |
+| Audio queue-empty observations | 0 |
+
+All 43 drops were reported at the check after decoding, and occurred
+throughout the run. Six of eight keyframes were dropped. The display
+performed 38 full direct writes. File-read and presentation costs
+both grew relative to the synthetic probe, while average decode cost
+remained small. The final LCD byte comparison and the independent
+host checksum `764986345` both matched.
+
+[Real-footage device trace](../artifacts/netbook/2526d0844f65c121/Result-2526d0844f65c121.txt)
+
+### Tile-hold device comparison
+
+The converter now implements the optional encoder experiment as
+`--tile-hold`. Zero gives the original output. At nonzero tolerances,
+the encoder compares a tile with the RGB source at its last emitted
+update. The decoder and AVI FourCC are the same in both runs.
+
+```sh
+python3 tools/convert.py input.mp4 output-pnt1.avi --codec pnt1 --fps 25 --tile-hold 8
+```
+
+The netBook used the same two-second excerpt repeated four times,
+25 fps Fast Full, changed-span LCD writes, and identical PCM. The
+tile-hold AVI was assembled from four PLP parts verified by readback
+before playback.
+
+| Metric | Original PNT1 | Tile hold 8 |
+|---|---:|---:|
+| Video bitrate, average / peak 1 s | 3052.2 / 3393.0 kb/s | 1141.2 / 1163.7 kb/s |
+| Frames presented / decoded | 157 / 200 | 195 / 200 |
+| Presented frames per logged second | 19.82 | 24.66 |
+| Video read, average per decoded frame | 12.73 ms | 2.03 ms |
+| Decode, average per decoded frame | 3.28 ms | 0.55 ms |
+| Presentation, average per presented frame | 15.63 ms | 1.92 ms |
+| Total bytes written directly to the LCD | 24,731,520 | 8,236,032 |
+
+Both runs played the same 64,000 samples with zero audio queue-empty
+observations. The tile-hold final LCD matched the independent host
+reference checksum `2054384845`. Four of the five remaining drops
+immediately followed full keyframe writes, and the other was a late
+keyframe. The 15.625 ms system clock limits individual frame timing
+precision.
+
+[Host motion comparison](../artifacts/netbook/77d5d2fa5eab08a0/tile-hold-motion.mp4)
+shows the original encoder output on the left and tile hold on the
+right. Its exact-palette [still preview](../artifacts/netbook/77d5d2fa5eab08a0/tile-hold-frame.png)
+uses the frame with the most changed indices. This is a local preview
+of the source excerpt. Other scenes and physical LCD motion quality
+remain to be checked.
+
+[Tile-hold device trace](../artifacts/netbook/77d5d2fa5eab08a0/Result-77d5d2fa5eab08a0.txt)
+
+### Changed spans at keyframes
+
+During continuous decoding a PNT1 keyframe still reconstructs every tile
+independently. The decoder compares tiles with the prior decoded surface
+and records only changed spans. Damage from dropped presentations
+accumulates until the next successful presentation. Resetting the decoder
+requires the first keyframe to refresh the entire surface. The verified
+Fast Full path still performs a full reference refresh when its LCD
+verification is invalidated.
+
+On the same eight-second tile-hold AVI, the seven keyframes after startup
+covered about 72% of the screen with bounding spans. The original 50%
+area cutoff turned those into full writes. Fast Full now allows keyframe
+spans covering up to 87.5% of the screen. Larger changes fall back to a
+full write, and the 50% cutoff still applies to delta frames.
+
+| Same eight-second AVI | Original tile hold | Keyframe comparison, 50% cutoff | Keyframe comparison, 87.5% cutoff |
+|---|---:|---:|---:|
+| Frames presented / decoded | 195 / 200 | 198 / 200 | 200 / 200 |
+| Drops immediately after full keyframe writes | 4 | 2 | 0 |
+| Bytes per presented keyframe after startup | 307,200 | 307,200 | 221,696 |
+| Direct LCD bytes over the run | 8,236,032 | 8,236,032 | 7,637,504 |
+
+All three runs played the same 64,000 samples with zero audio queue-empty
+observations. The final LCD byte check passed and matched the host checksum
+`2054384845`. The host tests also exercised independent keyframe restarts
+and accumulated damage across skipped presentations.
+
+[50% cutoff trace](../artifacts/netbook/e698cf84751f3708/Result-e698cf84751f3708.txt) ·
+[87.5% cutoff trace](../artifacts/netbook/880446f59dbefe9b/Result-880446f59dbefe9b.txt)
+
+For the longer stress check, the netBook assembled six copies of a
+2.4-second nature excerpt with a hard cut from moving water to a forest
+scene. It played the 14.4-second, 25 fps AVI with the new keyframe path
+and tile hold set to 8. The device presented 356 of 360 frames and
+played all 115,200 PCM samples with zero audio queue-empty observations.
+All six in-clip cuts were presented. One drop occurred at a repeat
+boundary, and three drops in total occurred on keyframes. The final LCD
+comparison passed and matched the independent host checksum `611650389`.
+
+This was one short source repeated to include multiple hard cuts. It
+provides a sustained playback check for that workload. Tile hold
+remains opt-in while its visual quality is evaluated across more footage.
+
+[Scene-cut stress trace](../artifacts/netbook/cae0942e3222642f/Result-cae0942e3222642f.txt)
+
+### Cinema 0.3.21 trial installer
+
+The application, AVI recognizer and playback worker were built with
+PNT1 enabled. The SIS was verified through a byte-for-byte PLP readback
+and saved to `C:/Cinema-7320fa98765e.sis`. The app uses changed-span
+writes and keyframe comparison in Fast Full for PNT1. The optional
+startup-pause experiment is available in the standalone benchmark.
+Installation and live playback through this SIS remain to be tested
+on the device.
+
+Start with a short clip at 15 fps:
+
+```sh
+python3 tools/convert.py input.mp4 trial.avi --codec pnt1 --fps 15 --tile-hold 8
+```
+
+Try the same excerpt at 25 fps for a performance comparison. If motion
+shows trails, lower the hold tolerance to 5 or omit the option for a
+reference encode. Lower tolerances can increase the video bitrate.

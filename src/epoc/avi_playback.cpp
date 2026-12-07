@@ -57,7 +57,7 @@ public:
           iDecoder(0), iDisplay(0), iOptions(0), iAudio(0), iTimer(0), iFrame(0), iPacket(0), iVideoIndices(0), iStride(0),
           iFrameBytes(0), iRender(0), iColour(0), iColourCache(0), iPrepared(0),
           iPreparedBytes(0), iColourSize(0, 0), iColourMode(-1), iPaletteGeneration(0), iColourHasFrame(EFalse),
-          iNativePreparedValid(EFalse), iLastDirtyDecoded(0),
+          iNativePreparedValid(EFalse), iNativeKey(EFalse), iLastDirtyDecoded(0),
           iAudioOffset(0), iAudioLeft(0), iBlockAlign(0), iQueued(0),
           iSegmentPlayed(0), iSegmentAccepted(0), iSeekBase(0), iSeekSerial(0),
           iSeekTarget(0), iSeekSkip(0), iStartTick(0), iLastAdvance(0), iDrainTick(0), iPauseTick(0), iError(KErrNone),
@@ -111,15 +111,18 @@ public:
         Mark(TPlaybackStats::EOpen, aTrace, aContext);
         TInt fileSize = 0;
         User::LeaveIfError(iFile.Size(fileSize));
+        iStats.iSourceBytes = fileSize;
         iVideoSource.SetSize(fileSize);
         iAudioSource.SetSize(fileSize);
         CheckAviL(iVideoReader.Open(iVideoSource));
         CheckAviL(iAudioReader.Open(iAudioSource));
         const AviFormat& format = iVideoReader.Format();
-        // Initial timestamps for the first supported conversion profile are zero.
-        if (format.width > 320 || format.height > 240 ||
-            format.videoStart || format.audioStart ||
-            !iVideoClock.Reset(format.videoRate, format.videoScale))
+        iStats.iSourceCodec = format.codec + 1;
+        iStats.iSourceBits = format.videoBits;
+        iStats.iSourceNativePatterns = format.nativePatterns;
+        iStats.iSourceFrames = format.videoLength;
+        iStats.iSourceAudioRate = format.audioRate;
+        if (!iVideoClock.Reset(format))
             User::Leave(KErrNotSupported);
 
         iStats.iSourceWidth = format.width;
@@ -140,11 +143,13 @@ public:
         Mark(TPlaybackStats::EAllocate, aTrace, aContext);
         iOptions = aOptions;
         iRender = aRender;
-        const TBool benchmarkFast = !iOptions && iRender && iRender->iZoom == EFastFull;
-        if (benchmarkFast)
+        const TBool benchmarkView = !iOptions && iRender &&
+            (iRender->iZoom == EFastFull || iRender->iCompareDisplay);
+        if (benchmarkView)
         {
             Mem::FillZ(&iBenchmarkView, sizeof(iBenchmarkView));
-            iBenchmarkView.iZoom = EFastFull;
+            iBenchmarkView.iZoom = iRender->iZoom;
+            iBenchmarkView.iWindowedLcd = iRender->iWindowedLcd;
             iBenchmarkView.iVolume = 100;
             iBenchmarkView.iPaletteMode = iRender->iPaletteMode;
             iOptions = &iBenchmarkView;
@@ -178,8 +183,20 @@ public:
         iStats.iLastVolume = iOptions ? iOptions->iVolume : 100;
         volatile TInt* zoom = iOptions ? &iOptions->iZoom : (iRender ? &iRender->iZoom : 0);
         iDisplay = CIndexedDisplay::NewL(TSize(format.width, format.height), 0, 0, zoom,
-                                         benchmarkFast);
-        if (benchmarkFast)
+                                         benchmarkView);
+        if (format.nativePatterns)
+        {
+            TUint8 table[AviReader::NativePatternBytes];
+            CheckAviL(iVideoReader.ReadNativePatterns(table));
+            const PaletteRgb* palette = iDisplay->PaletteColours();
+            for (TInt i = 0; i < 256; ++i)
+                if (palette[i].red != KStockPaletteRgb[3 * i] ||
+                    palette[i].green != KStockPaletteRgb[3 * i + 1] ||
+                    palette[i].blue != KStockPaletteRgb[3 * i + 2])
+                    User::Leave(KErrNotSupported);
+            iDisplay->SetNativePatterns(table);
+        }
+        if (benchmarkView)
             iBenchmarkView.iForegroundGroup = iDisplay->WindowGroupId();
         if (iRender)
         {
@@ -215,7 +232,7 @@ public:
 #ifdef CINEMA_NATIVE_PROBE
         if (native && iRender && iRender->iNativePrepared)
         {
-            if (!benchmarkFast || format.width != 320 || format.height != 240)
+            if (!benchmarkView || iRender->iZoom != EFastFull || format.width != 320 || format.height != 240)
                 User::Leave(KErrNotSupported);
             iPreparedBytes = 640 * 480;
             iPrepared = static_cast<TUint8*>(User::AllocL(iPreparedBytes));
@@ -243,7 +260,8 @@ public:
             iStats.iStartupSettleTicks = User::TickCount() - before;
         }
 #ifdef CINEMA_NATIVE_PROBE
-        if (native && iRender && iRender->iNativeDamage && !UpdateVideoVisibilityL())
+        if (native && iOptions && iOptions->iZoom == EFastFull &&
+            (!iRender || iRender->iNativeDamage) && !UpdateVideoVisibilityL())
         {
             // Present the initial reference frame and verify the LCD before
             // starting the audio clock. Keep it staged for deadline zero.
@@ -450,7 +468,12 @@ private:
 
         TInt count = 0;
         TUint area = 0;
-        const TUint bands = iVideoReader.Format().height / 4;
+        const AviFormat& format = iVideoReader.Format();
+        const TUint bands = format.height / 4;
+        const TUint pixels = format.width * format.height;
+        // A direct LCD span has much less setup overhead than a server blit.
+        // Keyframes can still save writes even when a majority of pixels change.
+        const TUint limit = direct && iNativeKey ? pixels - pixels / 8 : pixels / 2;
         for (TUint band = 0; band < bands; ++band)
         {
             if (!damage.right[band])
@@ -459,7 +482,7 @@ private:
             const TInt right = damage.right[band];
             const TInt top = 4 * band;
             area += 4 * (right - left);
-            if (area > iVideoReader.Format().width * iVideoReader.Format().height / 2)
+            if (area > limit)
             {
                 count = -1; // Changed area is too large for partial blits.
                 break;
@@ -646,10 +669,11 @@ private:
             NoteFailure(TPlaybackStats::EVideoDecode, result, packet.offset, packet.size);
             User::Leave(result == VideoUnsupported ? KErrNotSupported : KErrCorrupt);
         }
+        iNativeKey = iVideoReader.Format().codec == AviNativeTile && packet.size && iPacket[0] == 1;
         if (trace)
         {
             trace->iBytes = packet.size;
-            trace->iKey = iVideoReader.Format().codec == AviNativeTile && packet.size && iPacket[0] == 1;
+            trace->iKey = iNativeKey;
             trace->iReadTicks = iVideoSource.ReadTicks() - readStart;
             trace->iDecodeTicks = decodeTicks;
         }
@@ -659,8 +683,8 @@ private:
 
     void UploadL()
     {
-        iDeferredUpload = iOptions && (iColour ? iDisplay->CanDeferPrepared(*iOptions) :
-                                                     iOptions->iZoom == EFastFull);
+        iDeferredUpload = iOptions && (iOptions->iWindowedLcd ||
+            (iColour ? iDisplay->CanDeferPrepared(*iOptions) : iOptions->iZoom == EFastFull));
         if (iDeferredUpload)
         {
             iStaged = ETrue;
@@ -725,7 +749,6 @@ private:
     {
         const VideoDamage& damage = iDecoder->Damage();
         const TBool full = !iNativePreparedValid || damage.full;
-        const TUint16* pairs = iDisplay->DoubledIndices();
         for (TUint band = 0; band < 60; ++band)
         {
             const TUint left = full ? 0 : damage.right[band] ? damage.left[band] : 0;
@@ -735,9 +758,7 @@ private:
             for (TUint y = 4 * band; y < 4 * band + 4; ++y)
             {
                 TUint8* dst = iPrepared + 1280 * y + 2 * left;
-                DoubleIndexedRow(iFrame + y * iStride + left,
-                                 reinterpret_cast<TUint16*>(dst), right - left, pairs);
-                Mem::Copy(dst + 640, dst, 2 * (right - left));
+                iDisplay->WriteDoubledRows(iFrame + y * iStride + left, dst, right - left, 640);
             }
         }
         iNativePreparedValid = ETrue;
@@ -747,12 +768,27 @@ private:
     void PresentFrameL()
     {
         const TBool changed = iColour && PrepareColourL();
+        if (iOptions && iOptions->iWindowedLcd && iOptions->iZoom != EFastFull)
+        {
+            if (iColour)
+            {
+                CompleteColourSurface();
+                User::LeaveIfError(iDisplay->PresentWindowedLcd(iPrepared, iPreparedBytes,
+                    iColourSize.iWidth, *iOptions, ETrue));
+            }
+            else
+                User::LeaveIfError(iDisplay->PresentWindowedLcd(iFrame, iFrameBytes,
+                    iStride, *iOptions, EFalse));
+            iNativePreparedValid = EFalse;
+            iDecoder->ClearDamage();
+            return;
+        }
         if (iDeferredUpload)
         {
-            if (!iColour)
+            if (!iColour && iOptions->iZoom == EFastFull)
             {
 #ifdef CINEMA_NATIVE_PROBE
-                if (iRender && iRender->iNativeDamage &&
+                if ((!iRender || iRender->iNativeDamage) &&
                     iVideoReader.Format().codec == AviNativeTile)
                 {
                     TRect regions[VideoDamage::MaxBands];
@@ -805,7 +841,7 @@ private:
 
     TBool PauseRequested() const
     {
-        return iOptions && iOptions->iPauseRequested;
+        return iOptions && (iOptions->iPauseRequested || iOptions->iMenuHold);
     }
 
     TBool UpdateVideoVisibilityL()
@@ -814,14 +850,16 @@ private:
             return EFalse;
 
         const TUint request = iOptions->iVisibilityRequest;
+        const TInt menu = iOptions->iMenuHold;
         const TBool unfocused = !iDisplay->HasFocusGroup(iOptions->iForegroundGroup);
-        const TBool overlay = unfocused && iOptions->iAlwaysOnTop && !(request & 1);
+        const TBool overlay = unfocused && iOptions->iAlwaysOnTop && !(request & 1) &&
+            menu != EMenuFull;
         const TBool canvasOnly = iOptions->iCanvasOnly || overlay;
         const TBool layoutChanged = canvasOnly != iCanvasOnly;
         if (unfocused && !iFocusHidden)
             ++iStats.iFocusHides;
         iFocusHidden = unfocused;
-        const TBool hidden = (unfocused && !overlay) || (request & 1);
+        const TBool hidden = (unfocused && !overlay) || (request & 1) || menu == EMenuFull;
         if (!hidden)
             iCanvasOnly = canvasOnly;
         iDisplay->SetPanelAnchor(*iOptions, iCanvasOnly);
@@ -835,10 +873,23 @@ private:
             }
         }
         iDisplay->SetBackgroundOverlay(overlay);
+        if (menu != iOptions->iMenuApplied)
+            iDisplay->SetMenuBehind(menu != EMenuClosed, iOptions->iMenuUiPriority);
         iDisplay->SetVideoVisible(!hidden);
         if (layoutChanged && !hidden && iColourHasFrame)
             User::LeaveIfError(iDisplay->Present());
         iDisplay->SetBlackBorders(iOptions->iBlackBorders);
+        if (menu != iOptions->iMenuApplied)
+        {
+            iDisplay->InvalidatePrepared();
+            if (!hidden && !layoutChanged && iColourHasFrame)
+            {
+                StageSurfaceL();
+                iDeferredUpload = EFalse;
+                User::LeaveIfError(iDisplay->Present());
+            }
+            iOptions->iMenuApplied = menu;
+        }
         iOptions->iVisibilityApplied = request;
         return hidden;
     }
@@ -1007,6 +1058,8 @@ private:
             ++iStats.iPauseCount;
             return;
         }
+        if (iOptions && iOptions->iMenuHold)
+            return;
         if (!iAudioEnd && iSegmentAccepted && iSegmentPlayed == iSegmentAccepted)
             ++iStats.iAudioEmptyObservations;
 
@@ -1115,7 +1168,7 @@ private:
     TInt iColourMode;
     TUint iPaletteGeneration;
     TBool iColourHasFrame;
-    TBool iNativePreparedValid;
+    TBool iNativePreparedValid, iNativeKey;
     TUint iLastDirtyDecoded;
     AviOffset iAudioOffset, iAudioLeft;
     TUint iBlockAlign, iQueued, iSegmentPlayed, iSegmentAccepted;

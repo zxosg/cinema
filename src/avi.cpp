@@ -222,8 +222,10 @@ AviResult AviReader::ReadStream(AviOffset position, AviOffset limit, int index)
         const bool smc = false;
 #endif
 #ifdef CINEMA_NATIVE_PROBE
-        const bool native = compression == FourCC("pnt1");
+        const bool nativePatterns = compression == FourCC("pnt2");
+        const bool native = compression == FourCC("pnt1") || nativePatterns;
 #else
+        const bool nativePatterns = false;
         const bool native = false;
 #endif
         const unsigned int bits = Le16(video + 14);
@@ -238,6 +240,12 @@ AviResult AviReader::ReadStream(AviOffset position, AviOffset limit, int index)
             return AviUnsupported;
         if ((video1 || smc || native) && ((width & 3) || (height & 3)))
             return AviUnsupported;
+        if (nativePatterns)
+        {
+            if (format.size - headerSize != NativePatternBytes)
+                return AviInvalid;
+            paletteOffset_ = format.body + headerSize;
+        }
         if ((video1 || smc) && bits == 8)
         {
             const AviOffset declared = Le32(video + 32);
@@ -249,6 +257,7 @@ AviResult AviReader::ReadStream(AviOffset position, AviOffset limit, int index)
         }
         format_.codec = native ? AviNativeTile : smc ? AviSmc : video1 ? AviMsVideo1 : AviCinepak;
         format_.videoBits = bits;
+        format_.nativePatterns = nativePatterns;
         format_.width = width;
         format_.height = height;
         format_.videoScale = scale;
@@ -301,6 +310,13 @@ AviResult AviReader::ReadVideoPalette(PaletteRgb* colours)
     for (unsigned int i = paletteEntries_; i < 256; ++i)
         colours[i] = black;
     return AviOk;
+}
+
+AviResult AviReader::ReadNativePatterns(AviByte* table)
+{
+    if (!table || !format_.nativePatterns || (state_ != AviOk && state_ != AviEnd))
+        return AviInvalid;
+    return source_->Read(paletteOffset_, table, NativePatternBytes) ? AviOk : AviIoError;
 }
 
 AviResult AviReader::Next(AviPacket& packet)

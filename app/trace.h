@@ -27,4 +27,28 @@ inline void Trace(RFile& aFile, const TDesC8& aStage, TInt aCode = 0)
     aFile.Write(line);
     aFile.Flush();
 }
+
+inline void TraceClipPath(RFile& aFile, const TDesC& aPath)
+{
+    TBuf8<6 * KMaxFileName + 32> line(_L8("clip_path="));
+    const TUint8 hex[] = "0123456789ABCDEF";
+    const TInt length = Min(aPath.Length(), KMaxFileName);
+    for (TInt i = 0; i < length; ++i)
+    {
+        const TUint c = aPath[i];
+        if (c == '\\')
+            line.Append(_L8("\\\\"));
+        else if (c >= 32 && c < 127)
+            line.Append(c);
+        else
+        {
+            line.Append(_L8("\\u"));
+            for (TInt shift = 12; shift >= 0; shift -= 4)
+                line.Append(hex[(c >> shift) & 15]);
+        }
+    }
+    line.Append(_L8("\r\n"));
+    aFile.Write(line);
+    aFile.Flush();
+}
 #endif

@@ -12,7 +12,7 @@ trap 'rm -rf "$scratch"' EXIT
 src=${1:-phase0.cpp}
 heap_max=0x100000
 if [ "$src" = "--display-tar" ]; then
-    tar -xf - -C "$scratch" display.cpp indexed_display.cpp indexed_display.h indexed_scale.h view_options.h palette_render.h
+    tar -xf - -C "$scratch" display.cpp indexed_display.cpp indexed_display.h indexed_scale.h windowed_lcd_surface.h view_options.h palette_render.h
     set -- display.cpp indexed_display.cpp
     name=CinemaDisplay.exe
 elif [ "$src" = "--audio-tar" ]; then
@@ -22,7 +22,7 @@ elif [ "$src" = "--audio-tar" ]; then
 elif [ "$src" = "--play-tar" ]; then
     heap_max=0x300000
     tar -xf - -C "$scratch" stock_palette.h palette_render.cpp player.cpp avi_playback.cpp avi_playback.h avi_file.cpp avi_file.h \
-        avi.cpp avi.h cinepak.cpp cinepak.h msvideo1.cpp msvideo1.h video_decoder.h indexed_display.cpp indexed_display.h indexed_scale.h view_options.h palette_render.h \
+        avi.cpp avi.h cinepak.cpp cinepak.h msvideo1.cpp msvideo1.h video_decoder.h indexed_display.cpp indexed_display.h indexed_scale.h windowed_lcd_surface.h view_options.h palette_render.h \
         pcm_audio.cpp pcm_audio.h pcm_alaw.cpp pcm_alaw.h playback_clock.cpp playback_clock.h smc_probe.h native_tile.h
     set -- palette_render.cpp player.cpp avi_playback.cpp avi_file.cpp avi.cpp cinepak.cpp msvideo1.cpp indexed_display.cpp \
         pcm_audio.cpp pcm_alaw.cpp playback_clock.cpp

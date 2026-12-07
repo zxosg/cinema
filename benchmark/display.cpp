@@ -1,11 +1,16 @@
 #include "indexed_display.h"
 
 #include <e32hal.h>
+#include <e32svr.h>
 #include <f32file.h>
 
 using cinema::CIndexedDisplay;
 
+#ifdef CINEMA_WINDOWED_LCD_PROBE
+_LIT(KDisplayLog, "C:\\CinemaWindowedLcd.txt");
+#else
 _LIT(KDisplayLog, "C:\\CinemaDisplay.txt");
+#endif
 const TInt KWidth = 320;
 const TInt KHeight = 240;
 const TInt KFrames = 180;
@@ -241,6 +246,85 @@ static void MeasureZoomL(RFile& aLog)
     User::LeaveIfError(result);
 }
 
+#ifdef CINEMA_WINDOWED_LCD_PROBE
+static void MeasureWindowedLcdL(RFile& aLog)
+{
+    using namespace cinema;
+    CActiveScheduler* scheduler = new(ELeave) CActiveScheduler;
+    CleanupStack::PushL(scheduler);
+    CActiveScheduler::Install(scheduler);
+    TViewOptions options;
+    Mem::FillZ(&options, sizeof(options));
+    options.iZoom = ENative;
+    options.iWindowedLcd = 1;
+    const TSize sourceSize(96, 64);
+    CIndexedDisplay* display = CIndexedDisplay::NewL(sourceSize, 0, 0, &options.iZoom, ETrue);
+    CleanupStack::PushL(display);
+    options.iForegroundGroup = display->WindowGroupId();
+    const TUint sourceBytes = sourceSize.iWidth * sourceSize.iHeight;
+    TUint8* source = static_cast<TUint8*>(User::AllocL(sourceBytes));
+    CleanupStack::PushL(source);
+    TUint8* snapshot = static_cast<TUint8*>(User::AllocL(640 * 480));
+    CleanupStack::PushL(snapshot);
+
+    TPckgBuf<TScreenInfoV01> info;
+    UserSvr::ScreenInfo(info);
+    if (!info().iScreenAddressValid || !info().iScreenAddress ||
+        info().iScreenSize != TSize(640, 480) || display->ScreenMode() != EColor256)
+        User::Leave(KErrNotSupported);
+    const TUint8* lcd = static_cast<const TUint8*>(info().iScreenAddress) + 512;
+    const TInt modes[] = { ENative, ENative, ENative, EHalf, EDouble, EFull };
+    const TInt xs[] = { 9, 0, 544, 591, 447, 0 };
+    const TInt ys[] = { 17, 0, 416, 447, 351, 27 };
+    for (TUint test = 0; test < sizeof(modes) / sizeof(modes[0]); ++test)
+    {
+        options.iZoom = modes[test];
+        TSize size;
+        User::LeaveIfError(display->PrepareSize(size));
+        options.iPanelAnchor = xs[test] | ((ys[test] + size.iHeight) << 16);
+        display->SetPanelAnchor(options);
+        for (TInt pass = 0; pass <= 1; ++pass)
+        {
+            for (TUint i = 0; i < sourceBytes; ++i)
+                source[i] = (i * 13 + (i / 96) * 7 + pass * 53) & 255;
+            const TUint before = display->DirectLcdFrames();
+            User::LeaveIfError(display->PresentWindowedLcd(source, sourceBytes, sourceSize.iWidth,
+                                                           options, EFalse));
+            const TUint direct = display->DirectLcdFrames() - before;
+            TInt insideErrors = 0, outsideErrors = 0;
+            for (TInt y = 0; y < 480; ++y)
+                for (TInt x = 0; x < 640; ++x)
+                {
+                    if (x >= xs[test] && x < xs[test] + size.iWidth &&
+                        y >= ys[test] && y < ys[test] + size.iHeight)
+                    {
+                        const TInt sx = (x - xs[test]) * sourceSize.iWidth / size.iWidth;
+                        const TInt sy = (y - ys[test]) * sourceSize.iHeight / size.iHeight;
+                        insideErrors += lcd[y * 640 + x] != source[sy * sourceSize.iWidth + sx];
+                    }
+                    else if (pass)
+                        outsideErrors += lcd[y * 640 + x] != snapshot[y * 640 + x];
+                }
+            RecordL(aLog, _L8("zoom"), modes[test]);
+            RecordL(aLog, _L8("x"), xs[test]);
+            RecordL(aLog, _L8("y"), ys[test]);
+            RecordL(aLog, _L8("pass"), pass);
+            RecordL(aLog, _L8("direct"), direct);
+            RecordL(aLog, _L8("inside_errors"), insideErrors);
+            RecordL(aLog, _L8("outside_changes"), outsideErrors);
+            User::LeaveIfError(aLog.Flush());
+            if (insideErrors || outsideErrors || direct != static_cast<TUint>(pass))
+                User::Leave(KErrCorrupt);
+            if (!pass)
+                Mem::Copy(snapshot, lcd, 640 * 480);
+        }
+    }
+    CleanupStack::PopAndDestroy(3); // snapshot, source, display
+    CActiveScheduler::Install(0);
+    CleanupStack::PopAndDestroy(); // scheduler
+}
+#endif
+
 static void RunL()
 {
     RFs fs;
@@ -256,7 +340,9 @@ static void RunL()
     if (tickError == KErrNone)
         RecordL(log, _L8("tick_period_us"), period.Int());
     User::LeaveIfError(log.Flush());
-#ifdef CINEMA_ZOOM_ONLY
+#if defined(CINEMA_WINDOWED_LCD_PROBE)
+    TRAPD(result, MeasureWindowedLcdL(log));
+#elif defined(CINEMA_ZOOM_ONLY)
     TRAPD(result, MeasureZoomL(log));
 #else
     TRAPD(result, MeasureL(log); MeasureZoomL(log));

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Convert a local video to Cinema's 320×240 Cinepak or experimental PNT1 AVI."""
+"""Convert a local video to Cinema's 320×240 Cinepak, PNT1 or PNT2 AVI."""
 
 import argparse
 import os
@@ -9,8 +9,14 @@ import subprocess
 import sys
 import tempfile
 
+PROFILES = {
+    "cinepak": ("Cinepak", 12, "avi"),
+    "pnt1": ("Psion Native Tile", 15, "avi"),
+    "pnt2": ("Psion Native Tile with display dithering", 15, "avi"),
+}
 
-def encode_pnt1(source, output, scratch, fps, filters, audio_input):
+
+def encode_pnt1(source, output, scratch, fps, filters, audio_input, tile_hold, display_colours):
     root = Path(__file__).resolve().parents[1]
     rgb = Path(scratch) / "video.rgb"
     audio = Path(scratch) / "audio.wav"
@@ -23,6 +29,16 @@ def encode_pnt1(source, output, scratch, fps, filters, audio_input):
     frames = rgb.stat().st_size // (320 * 240 * 3)
     if not frames:
         raise SystemExit("input produced no video frames")
+    palette_args = []
+    if display_colours:
+        palette = Path(scratch) / "clip-palette.rgb"
+        subprocess.run([
+            *ffmpeg, "-filter_threads", "1", "-f", "rawvideo", "-pixel_format", "rgb24",
+            "-video_size", "320x240", "-framerate", str(fps), "-i", rgb,
+            "-vf", f"palettegen=reserve_transparent=0:max_colors={display_colours}", "-frames:v", "1",
+            "-threads:v", "1", "-pix_fmt", "rgb24", "-f", "rawvideo", palette,
+        ], check=True)
+        palette_args = ["--display-palette", palette]
     samples = frames * 8000 // fps
     subprocess.run([
         *ffmpeg, *audio_input, "-map", "0:a:0", "-c:a", "pcm_s16le", "-ac", "1", "-ar", "8000",
@@ -34,19 +50,41 @@ def encode_pnt1(source, output, scratch, fps, filters, audio_input):
     ], check=True)
     subprocess.run([
         sys.executable, root / "benchmark/encode_native.py", renderer, rgb, audio,
-        output, "--fps", str(fps),
+        output, "--fps", str(fps), "--tile-hold", str(tile_hold), *palette_args,
     ], check=True)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("source", type=Path)
-    parser.add_argument("output", type=Path, help="output AVI, for example Cinema.avi")
-    parser.add_argument("--codec", choices=("cinepak", "pnt1"), default="cinepak")
+    parser.add_argument("source", type=Path, nargs="?")
+    parser.add_argument("output", type=Path, nargs="?", help="output AVI, for example Cinema.avi")
+    parser.add_argument("--list-profiles", action="store_true", help="list codec, default FPS, extension and label as TSV")
+    parser.add_argument("--codec", choices=PROFILES, default="cinepak")
     parser.add_argument("--fps", type=int, choices=(12, 15, 20, 25), default=12)
+    parser.add_argument("--tile-hold", type=int, choices=range(13),
+                        help="PNT1/PNT2 only. Retain near-unchanged RGB tiles within this RMS tolerance.")
+    parser.add_argument("--display-dither", action="store_true",
+                        help="With --codec pnt1, select PNT2 with display-resolution 2×2 dithering.")
+    parser.add_argument("--display-colours", type=int, metavar="4..256",
+                        help="PNT2 palette size (default 256). Fewer colours can reduce bitrate.")
     options = parser.parse_args()
+    if options.list_profiles:
+        for codec, (label, fps, extension) in PROFILES.items():
+            print(codec, fps, extension, label, sep="\t")
+        return
+    if options.source is None or options.output is None:
+        parser.error("source and output are required")
+    display_dither = options.codec == "pnt2" or options.display_dither
     if options.codec == "cinepak" and options.fps not in (12, 15):
         parser.error("Cinepak supports 12 or 15 fps in this converter")
+    if options.tile_hold is not None and options.codec == "cinepak":
+        parser.error("--tile-hold requires --codec pnt1 or pnt2")
+    if options.display_dither and options.codec == "cinepak":
+        parser.error("--display-dither requires --codec pnt1 or pnt2")
+    if options.display_colours is not None and (
+        not display_dither or not 4 <= options.display_colours <= 256
+    ):
+        parser.error("--display-colours requires PNT2 and a value from 4 to 256")
     source = options.source.resolve()
     output = options.output.resolve()
     if not source.is_file():
@@ -74,8 +112,10 @@ def main():
     with tempfile.TemporaryDirectory(dir=output.parent) as scratch:
         video = Path(scratch) / "video.avi"
         temp = Path(scratch) / "cinema.avi"
-        if options.codec == "pnt1":
-            encode_pnt1(source, temp, scratch, options.fps, filters, audio_input)
+        if options.codec in ("pnt1", "pnt2"):
+            encode_pnt1(source, temp, scratch, options.fps, filters, audio_input,
+                        options.tile_hold or 0,
+                        (options.display_colours or 256) if display_dither else 0)
             os.link(temp, output)
             return
         ffmpeg = ["ffmpeg", "-nostdin", "-v", "error"]

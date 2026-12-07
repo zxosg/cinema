@@ -35,9 +35,9 @@ def main():
             (directory, ("worker",), (".cpp",)),
             (directory, ("trace",), (".h",)),
             (directory, ("recognizer",), (".cpp", ".def")),
-            (core, ("video_decoder",), (".h",)),
+            (core, ("video_decoder", "native_tile"), (".h",)),
             (core, ("avi", "cinepak", "msvideo1", "palette_render", "pcm_alaw", "playback_clock"), (".cpp", ".h")),
-            (core / "epoc", ("view_options", "indexed_scale", "stock_palette"), (".h",)),
+            (core / "epoc", ("view_options", "indexed_scale", "windowed_lcd_surface", "stock_palette"), (".h",)),
             (core / "epoc", ("avi_file", "avi_playback", "indexed_display", "pcm_audio"),
              (".cpp", ".h")),
         ):

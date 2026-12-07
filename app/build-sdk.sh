@@ -18,7 +18,7 @@ compile()
         -march=armv4t -mapcs-32 -mshort-load-bytes -msoft-float \
         -O2 -fcheck-new -fvtable-thunks \
         -D__SYMBIAN32__ -D__PSISOFT32__ -D__GCC32__ -D__EPOC32__ \
-        -D__MARM__ "-D__${kind}__" -DNDEBUG "$src" -o "${src%.cpp}.o"
+        -D__MARM__ "-D__${kind}__" -DCINEMA_NATIVE_PROBE -DNDEBUG "$src" -o "${src%.cpp}.o"
 }
 
 link_image()
@@ -43,8 +43,9 @@ grep -q R_CINEMA_MENU cinema.rsg
 compile cinema.cpp DLL
 compile avi.cpp DLL
 compile avi_file.cpp DLL
+compile playback_clock.cpp DLL
 set -- "$lib/edll.o" cinema.o "$lib/eikon.lib" "$lib/cone.lib" \
-    "$lib/apparc.lib" avi.o "$lib/ws32.lib" "$lib/gdi.lib" "$lib/efsrv.lib" "$lib/euser.lib"
+    "$lib/apparc.lib" avi.o playback_clock.o "$lib/ws32.lib" "$lib/gdi.lib" "$lib/efsrv.lib" "$lib/euser.lib"
 arm-epoc-pe-ld -s --dll -e _E32Dll --base-file cinema.bas -o cinema.pe "$@"
 arm-epoc-pe-dlltool --as=arm-epoc-pe-as --def cinema.def \
     --dllname 'Cinema[0f9c2b74].app' --base-file cinema.bas --output-exp cinema.exp "$@"
@@ -53,7 +54,7 @@ arm-epoc-pe-objdump -p cinema.pe | sed -n '/Ordinal Base/,+13p'
 petran cinema.pe Cinema.app -nocall -uid1 0x10000079 -uid2 0x1000006c -uid3 0x0f9c2b74
 
 compile recognizer.cpp DLL
-set -- "$lib/edll.o" recognizer.o avi.o "$lib/apparc.lib" "$lib/efsrv.lib" "$lib/euser.lib"
+set -- "$lib/edll.o" recognizer.o "$lib/apparc.lib" "$lib/efsrv.lib" "$lib/euser.lib"
 arm-epoc-pe-ld -s --dll -e _E32Dll --base-file recognizer.bas -o recognizer.pe "$@"
 arm-epoc-pe-dlltool --as=arm-epoc-pe-as --def recognizer.def \
     --dllname 'Cinema[0f9c2b75].rdl' --base-file recognizer.bas --output-exp recognizer.exp "$@"
@@ -67,7 +68,7 @@ done
 link_image _E32Startup "$lib/eexe.o" worker.o avi.o cinepak.o msvideo1.o palette_render.o pcm_alaw.o playback_clock.o \
     avi_file.o avi_playback.o indexed_display.o pcm_audio.o "$lib/ws32.lib" \
     "$lib/fbscli.lib" "$lib/gdi.lib" "$lib/efsrv.lib" "$lib/euser.lib"
-petran image.pe CinemaPlayer.exe -nocall -heap 0x1000 0x300000 -uid1 0x1000007a -uid2 0 -uid3 0
+petran image.pe CinemaPlayer.exe -nocall -stack 0x4000 -heap 0x1000 0x300000 -uid1 0x1000007a -uid2 0 -uid3 0
 wine "$sdk/epoc32/tools/bmconv.exe" aif.mbm \
     /c8icon9.bmp /1mask9.bmp /c8icon12.bmp /1mask12.bmp /c8icon24.bmp /1mask24.bmp \
     /c8icon32.bmp /1mask32.bmp /c8icon48.bmp /1mask48.bmp

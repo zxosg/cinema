@@ -21,6 +21,8 @@ struct TPlaybackRenderOptions
     TInt iZoom, iPaletteMode;
     TBool iCompact;
     TBool iNativePrepared, iNativeDamage;
+    TBool iCompareDisplay;
+    TBool iWindowedLcd;
     TPlaybackFrame* iFrames;
     TUint iFrameCapacity;
     TInt iStartupSettleMs;
@@ -35,6 +37,8 @@ struct TPlaybackStats
     TInt iFailure, iFailureDetail;
     TUint iFailureOffset, iFailureBytes, iFailureQueued, iFailurePlayed;
     TUint iSourceWidth, iSourceHeight;
+    TUint iSourceBytes, iSourceCodec, iSourceBits, iSourceFrames, iSourceAudioRate;
+    TUint iSourceNativePatterns;
 
     TInt iStage;
     TUint iTickUs, iVideoRate, iVideoScale, iPcmBits;
