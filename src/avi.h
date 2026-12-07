@@ -1,6 +1,8 @@
 #ifndef CINEMA_AVI_H
 #define CINEMA_AVI_H
 
+#include "palette_render.h"
+
 namespace cinema
 {
 // AVI 1.0 fields fit in 32 bits. File offsets use unsigned long, including
@@ -18,10 +20,13 @@ public:
 };
 
 enum AviResult { AviOk, AviEnd, AviInvalid, AviUnsupported, AviIoError };
-enum AviKind { AviVideo, AviAudio };
+enum AviKind { AviVideo, AviAudio, AviPalette };
+enum AviCodec { AviCinepak, AviMsVideo1, AviSmc, AviNativeTile };
 
 struct AviFormat
 {
+    AviCodec codec;
+    unsigned int videoBits;
     AviOffset width, height, videoRate, videoScale, videoStart, videoLength;
     AviOffset audioRate, audioBlockAlign, audioBits;
     AviOffset audioStreamRate, audioScale, audioStart;
@@ -39,6 +44,9 @@ public:
     AviReader();
     AviResult Open(AviSource& source);
     const AviFormat& Format() const { return format_; }
+    // Read the initial indexed palette into 256 caller-owned entries.
+    // Header inspection never needs to allocate or read the colour table.
+    AviResult ReadVideoPalette(PaletteRgb* colours);
     AviResult Next(AviPacket& packet);
 
 private:
@@ -56,6 +64,8 @@ private:
     AviFormat format_;
     int video_, audio_;
     enum { MaxRecordDepth = 8 };
+    AviOffset paletteOffset_;
+    unsigned int paletteEntries_;
     AviOffset position_, limits_[MaxRecordDepth + 1], resumes_[MaxRecordDepth];
     int depth_;
     AviResult state_;

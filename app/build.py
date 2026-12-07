@@ -1,18 +1,24 @@
 #!/usr/bin/env python3
 """Cross-build Cinema's EIKON application, player process and SIS package."""
 
+import argparse
 import io
 from pathlib import Path
 import shlex
 import struct
 import subprocess
+import sys
 import tarfile
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--output-dir", type=Path, help="directory for the build artifacts")
+    parser.add_argument("--no-upload", action="store_true", help="keep the SIS on the build host")
+    options = parser.parse_args()
     directory = Path(__file__).resolve().parent
     core = directory.parent / "src"
-    output = directory.parent / "artifacts" / "app"
+    output = options.output_dir or directory.parent / "artifacts" / "app"
     output.mkdir(parents=True, exist_ok=True)
     names = ("Cinema.app", "Cinema.aif", "Cinema.rsc", "CinemaPlayer.exe", "Cinema.sis", "Cinema.rdl")
     archive = io.BytesIO()
@@ -29,8 +35,9 @@ def main():
             (directory, ("worker",), (".cpp",)),
             (directory, ("trace",), (".h",)),
             (directory, ("recognizer",), (".cpp", ".def")),
-            (core, ("avi", "cinepak", "pcm_alaw", "playback_clock"), (".cpp", ".h")),
-            (core / "epoc", ("view_options", "indexed_scale"), (".h",)),
+            (core, ("video_decoder",), (".h",)),
+            (core, ("avi", "cinepak", "msvideo1", "palette_render", "pcm_alaw", "playback_clock"), (".cpp", ".h")),
+            (core / "epoc", ("view_options", "indexed_scale", "stock_palette"), (".h",)),
             (core / "epoc", ("avi_file", "avi_playback", "indexed_display", "pcm_audio"),
              (".cpp", ".h")),
         ):
@@ -82,6 +89,11 @@ def main():
                 raise SystemExit(f"{name} does not contain {payload}")
     for name, data in files.items():
         (output / name).write_bytes(data)
+    if not options.no_upload:
+        uploader = directory.parent / "benchmark" / "upload-sis.py"
+        result = subprocess.run([sys.executable, str(uploader), str(output / "Cinema.sis")], check=False)
+        if result.returncode:
+            print(f"Built {output / 'Cinema.sis'}. The Psion upload did not complete.", file=sys.stderr)
 
 
 if __name__ == "__main__":

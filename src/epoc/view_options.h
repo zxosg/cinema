@@ -5,6 +5,6 @@
 namespace cinema
 {
 // Name of the chunk holding the aligned control words shared by the GUI and worker.
-_LIT(KViewOptions, "CinemaViewOptions0F9C2B74v7");
+_LIT(KViewOptions, "CinemaViewOptions0F9C2B74v10");
 }
 #endif

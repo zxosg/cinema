@@ -60,14 +60,14 @@ arm-epoc-pe-dlltool --as=arm-epoc-pe-as --def recognizer.def \
 arm-epoc-pe-ld -s --dll -e _E32Dll -o recognizer.pe recognizer.exp "$@"
 petran recognizer.pe Cinema.rdl -nocall -uid1 0x10000079 -uid2 0x1000013e -uid3 0x0f9c2b75
 
-for source in worker.cpp avi.cpp cinepak.cpp pcm_alaw.cpp playback_clock.cpp \
+for source in worker.cpp avi.cpp cinepak.cpp msvideo1.cpp palette_render.cpp pcm_alaw.cpp playback_clock.cpp \
     avi_file.cpp avi_playback.cpp indexed_display.cpp pcm_audio.cpp; do
     compile "$source" EXE
 done
-link_image _E32Startup "$lib/eexe.o" worker.o avi.o cinepak.o pcm_alaw.o playback_clock.o \
+link_image _E32Startup "$lib/eexe.o" worker.o avi.o cinepak.o msvideo1.o palette_render.o pcm_alaw.o playback_clock.o \
     avi_file.o avi_playback.o indexed_display.o pcm_audio.o "$lib/ws32.lib" \
     "$lib/fbscli.lib" "$lib/gdi.lib" "$lib/efsrv.lib" "$lib/euser.lib"
-petran image.pe CinemaPlayer.exe -nocall -uid1 0x1000007a -uid2 0 -uid3 0
+petran image.pe CinemaPlayer.exe -nocall -heap 0x1000 0x300000 -uid1 0x1000007a -uid2 0 -uid3 0
 wine "$sdk/epoc32/tools/bmconv.exe" aif.mbm \
     /c8icon9.bmp /1mask9.bmp /c8icon12.bmp /1mask12.bmp /c8icon24.bmp /1mask24.bmp \
     /c8icon32.bmp /1mask32.bmp /c8icon48.bmp /1mask48.bmp

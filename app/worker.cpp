@@ -5,25 +5,46 @@
 
 using namespace cinema;
 
+class TWorkerTrace
+{
+public:
+    TWorkerTrace(RFs& aFs, RFile& aLog, const TViewOptions& aView)
+        : iFs(aFs), iLog(aLog), iView(aView) {}
+
+    void Write(const TDesC8& aKey, TInt aValue)
+    {
+        if (!iView.iDebugLogs)
+        {
+            iLog.Close();
+            return;
+        }
+        if (!iLog.SubSessionHandle())
+            OpenTrace(iFs, iLog, _L("C:\\CinemaWorker.txt"));
+        Trace(iLog, aKey, aValue);
+    }
+
+private:
+    RFs& iFs;
+    RFile& iLog;
+    const TViewOptions& iView;
+};
+
 static void PlaybackTrace(TAny* aContext, TPlaybackStats::TStage aStage)
 {
-    Trace(*static_cast<RFile*>(aContext), _L8("playback_stage"), aStage);
+    static_cast<TWorkerTrace*>(aContext)->Write(_L8("playback_stage"), aStage);
 }
 
 static void PlayFileL(RFs& fs, RFile& log)
 {
     const TCommand selected = RProcess().CommandLine();
-    Trace(log, _L8("command_length"), selected.Length());
     if (!selected.Length())
         User::Leave(KErrArgument);
     RFile input;
     User::LeaveIfError(input.Open(fs, selected, EFileRead | EFileShareReadersOnly));
     CleanupClosePushL(input);
 
-    Trace(log, _L8("open_options"));
     RChunk options;
     const TInt opened = options.OpenGlobal(KViewOptions, EFalse);
-    Trace(log, _L8("options_status"), opened);
     User::LeaveIfError(opened);
     CleanupClosePushL(options);
     if (options.Size() < static_cast<TInt>(sizeof(TViewOptions)))
@@ -34,36 +55,57 @@ static void PlayFileL(RFs& fs, RFile& log)
     CActiveScheduler::Install(scheduler);
     TPlaybackStats stats = TPlaybackStats();
     TViewOptions* view = reinterpret_cast<TViewOptions*>(options.Base());
-    Trace(log, _L8("zoom_initial"), view->iZoom);
+    TWorkerTrace trace(fs, log, *view);
+    trace.Write(_L8("worker_version"), 320);
+    trace.Write(_L8("command_length"), selected.Length());
+    trace.Write(_L8("zoom_initial"), view->iZoom);
     if (view->iZoom < EHalf || view->iZoom > EFastFull)
         User::Leave(KErrCorrupt);
-    TRAPD(result, PlayAviL(input, stats, PlaybackTrace, &log, view));
-    Trace(log, _L8("zoom_final"), view->iZoom);
-    Trace(log, _L8("tick_period_us"), stats.iTickUs);
-    Trace(log, _L8("frames_decoded"), stats.iFramesDecoded);
-    Trace(log, _L8("frames_presented"), stats.iFramesPresented);
-    Trace(log, _L8("frames_dropped"), stats.iFramesDropped);
-    Trace(log, _L8("frames_hidden"), stats.iFramesHidden);
-    Trace(log, _L8("upload_ticks"), stats.iUploadTicks);
-    Trace(log, _L8("direct_double_uploads"), stats.iDirectDoubleUploads);
-    Trace(log, _L8("partial_presents"), stats.iPartialPresents);
-    Trace(log, _L8("direct_lcd_frames"), stats.iDirectLcdFrames);
-    Trace(log, _L8("lcd_verification_failures"), stats.iLcdVerificationFailures);
-    Trace(log, _L8("unchanged_presents"), stats.iUnchangedPresents);
-    Trace(log, _L8("present_ticks"), stats.iPresentTicks);
-    Trace(log, _L8("elapsed_ticks"), stats.iElapsedTicks);
-    Trace(log, _L8("audio_played"), stats.iAudioPlayed);
-    Trace(log, _L8("focus_hides"), stats.iFocusHides);
-    Trace(log, _L8("pause_count"), stats.iPauseCount);
-    Trace(log, _L8("seek_count"), stats.iSeekCount);
-    Trace(log, _L8("canvas_drag_updates"), view->iCanvasDragRevision);
-    Trace(log, _L8("volume_changes"), stats.iVolumeChanges);
-    Trace(log, _L8("volume_final"), stats.iLastVolume);
-    Trace(log, _L8("driver_volume_caps"), stats.iDriverVolumeCaps);
-    Trace(log, _L8("driver_volume_max"), stats.iDriverVolumeMax);
-    Trace(log, _L8("driver_volume_status"), stats.iDriverVolumeStatus);
-    Trace(log, _L8("driver_volume_mode"), stats.iDriverVolumeMode);
-    Trace(log, _L8("driver_volume_value"), stats.iDriverVolumeValue);
+    TRAPD(result, PlayAviL(input, stats, PlaybackTrace, &trace, view));
+    trace.Write(_L8("zoom_final"), view->iZoom);
+    trace.Write(_L8("tick_period_us"), stats.iTickUs);
+    trace.Write(_L8("frames_decoded"), stats.iFramesDecoded);
+    trace.Write(_L8("frames_presented"), stats.iFramesPresented);
+    trace.Write(_L8("frames_dropped"), stats.iFramesDropped);
+    trace.Write(_L8("frames_hidden"), stats.iFramesHidden);
+    trace.Write(_L8("decode_ticks"), stats.iDecodeTicks);
+    trace.Write(_L8("upload_ticks"), stats.iUploadTicks);
+    trace.Write(_L8("prepared_copy_bytes"), stats.iPreparedCopyBytes);
+    trace.Write(_L8("partial_uploads"), stats.iPartialUploads);
+    trace.Write(_L8("unchanged_uploads"), stats.iUnchangedUploads);
+    trace.Write(_L8("palette_mode"), stats.iColourMode);
+    trace.Write(_L8("colour_buffer_bytes"), stats.iColourBytes);
+    trace.Write(_L8("colour_rebuild_ticks"), stats.iColourRebuildTicks);
+    trace.Write(_L8("direct_double_uploads"), stats.iDirectDoubleUploads);
+    trace.Write(_L8("partial_presents"), stats.iPartialPresents);
+    trace.Write(_L8("direct_lcd_frames"), stats.iDirectLcdFrames);
+    trace.Write(_L8("lcd_verification_failures"), stats.iLcdVerificationFailures);
+    trace.Write(_L8("unchanged_presents"), stats.iUnchangedPresents);
+    trace.Write(_L8("present_ticks"), stats.iPresentTicks);
+    trace.Write(_L8("elapsed_ticks"), stats.iElapsedTicks);
+    trace.Write(_L8("audio_played"), stats.iAudioPlayed);
+    trace.Write(_L8("audio_empty_observations"), stats.iAudioEmptyObservations);
+    trace.Write(_L8("max_present_late_samples"), stats.iMaxLateSamples);
+    trace.Write(_L8("focus_hides"), stats.iFocusHides);
+    trace.Write(_L8("pause_count"), stats.iPauseCount);
+    trace.Write(_L8("seek_count"), stats.iSeekCount);
+    trace.Write(_L8("canvas_drag_updates"), view->iCanvasDragRevision);
+    trace.Write(_L8("volume_changes"), stats.iVolumeChanges);
+    trace.Write(_L8("volume_final"), stats.iLastVolume);
+    trace.Write(_L8("driver_volume_caps"), stats.iDriverVolumeCaps);
+    trace.Write(_L8("driver_volume_max"), stats.iDriverVolumeMax);
+    trace.Write(_L8("driver_volume_status"), stats.iDriverVolumeStatus);
+    trace.Write(_L8("driver_volume_mode"), stats.iDriverVolumeMode);
+    trace.Write(_L8("driver_volume_value"), stats.iDriverVolumeValue);
+    trace.Write(_L8("failure"), stats.iFailure);
+    trace.Write(_L8("failure_detail"), stats.iFailureDetail);
+    trace.Write(_L8("failure_offset"), stats.iFailureOffset);
+    trace.Write(_L8("failure_bytes"), stats.iFailureBytes);
+    trace.Write(_L8("failure_queued"), stats.iFailureQueued);
+    trace.Write(_L8("failure_played"), stats.iFailurePlayed);
+    trace.Write(_L8("source_width"), stats.iSourceWidth);
+    trace.Write(_L8("source_height"), stats.iSourceHeight);
+    trace.Write(_L8("worker_result"), result);
     CActiveScheduler::Install(0);
     CleanupStack::PopAndDestroy(3); // scheduler, options, input
     User::LeaveIfError(result);
@@ -75,11 +117,8 @@ static void RunL()
     User::LeaveIfError(fs.Connect());
     CleanupClosePushL(fs);
     RFile log;
-    log.Replace(fs, _L("C:\\CinemaWorker.txt"), EFileWrite);
     CleanupClosePushL(log);
-    Trace(log, _L8("worker_version"), 317);
     TRAPD(result, PlayFileL(fs, log));
-    Trace(log, _L8("worker_result"), result);
     CleanupStack::PopAndDestroy(2); // log, fs
     User::LeaveIfError(result);
 }

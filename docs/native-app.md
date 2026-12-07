@@ -48,7 +48,7 @@ Add/Remove before installing the bundled version.
 
 ## Fast full screen (netBook)
 
-During playback of a 320×240 clip, use **Zoom → Fast full screen (netBook)** to
+During playback of a 320×240 clip, use **Display → Zoom to → Fast full screen** to
 try direct LCD rendering. Tap the video to return to the previous smaller zoom.
 Opening the menu hides video while audio continues. Video resumes when the
 menu closes and Cinema has focus. Fast full screen resumes at 0.5:1 unless you
@@ -79,7 +79,7 @@ driver's volume capabilities, mode, value and last set status.
 
 ## Full-screen black borders
 
-**Zoom → Black borders** toggles a black background behind full-screen video.
+**Display → Black borders** toggles a black background behind full-screen video.
 The menu shows the current On or Off state. It starts On each time Cinema
 opens. Use **Full screen** with a widescreen clip to see the top and bottom
 borders. A clip that fills the screen has no unused area to cover.
@@ -117,13 +117,15 @@ smaller zoom. The selected zoom is reused across clips and playlist
 advance. **About → About Cinema** shows the ARM build and credits.
 The complete MIT text is installed as `LICENSE.txt` beside Cinema.
 
-## Cinema 0.3.9 menus
+## Menus
 
 **File** opens clips and closes Cinema. **Playback** contains transport and
-five-second seeks. **Playlist** contains queue actions. **Zoom** contains
-sizing and black borders, **Audio** contains volume and mute, and **About**
-contains build and credit information. Press **F** from the player or
-playlist to select fast full screen directly.
+five-second seeks. **Playlist** contains queue actions. **Display** contains
+Zoom In (Ctrl+M), Zoom Out (Ctrl+Shift+M), the **Zoom to** submenu, and the
+black border, controls visibility, and always-on-top settings. **Audio**
+contains volume and mute. **About** contains version, credits, EPOC
+components and Cinema's license. Press **F** from the player or playlist
+to toggle between fast full screen and the previous zoom.
 
 ## Cinema app icon
 
@@ -136,3 +138,23 @@ with `python3 tools/make-icons.py`, then build with `python3 app/build.py`.
 
 Cinema 0.3.11 reverses the polarity of all five icon masks. The icon
 bitmaps are identical to the ones in 0.3.10.
+
+## Background video and logging
+
+Press H or choose **Display → Hide controls** to toggle the controls. Bringing
+Cinema back through the task list shows them again. Enable **Display → Always
+on top** to keep a windowed video canvas over the active application while
+Cinema is in the background. Drag the canvas without leaving that
+application. One tap inside the canvas has no action. Double-tap it to
+bring Cinema forward and show the controls.
+
+In Cinema 0.3.19, a canvas shown by itself can be dragged to any position
+where it fits on screen. When the controls return, the canvas docks above
+them and the visible windows fit within the available area. Full-screen
+and undocked 2× playback use a temporary half-size canvas in this mode.
+The playback worker starts at the SDK's `EPriorityForeground` process
+priority and keeps that priority across focus changes.
+
+**About → Debug logs** controls both Cinema log files and defaults to off.
+Cinema appends diagnostic output when enabled and preserves existing logs
+when turned off. The Always on top and logging settings are saved on exit.

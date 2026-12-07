@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check that short Cinepak clips get exactly the required PCM duration."""
+"""Check that converted AVI clips get exactly the required PCM duration."""
 
 import json
 from pathlib import Path
@@ -13,8 +13,10 @@ from test_avi import ROOT
 
 class ConverterTest(unittest.TestCase):
     def test_video_with_and_without_audio(self):
-        for with_audio, fps in [(False, 15), (True, 12)]:
-            with self.subTest(with_audio=with_audio), tempfile.TemporaryDirectory() as scratch:
+        cases = [("cinepak", False, 15), ("cinepak", True, 12),
+                 ("pnt1", False, 25), ("pnt1", True, 15)]
+        for codec, with_audio, fps in cases:
+            with self.subTest(codec=codec, with_audio=with_audio), tempfile.TemporaryDirectory() as scratch:
                 source = Path(scratch) / "source.mkv"
                 output = Path(scratch) / "cinema.avi"
                 audio = [
@@ -27,14 +29,14 @@ class ConverterTest(unittest.TestCase):
                 ], check=True)
                 subprocess.run([
                     sys.executable, str(ROOT / "tools/convert.py"),
-                    "--fps", str(fps), str(source), str(output),
+                    "--codec", codec, "--fps", str(fps), str(source), str(output),
                 ], check=True)
                 streams = json.loads(subprocess.check_output([
                     "ffprobe", "-v", "error", "-show_streams", "-of", "json", str(output),
                 ]))["streams"]
                 video, sound = streams
-                self.assertEqual((video["codec_name"], video["width"], video["height"]),
-                                 ("cinepak", 320, 240))
+                self.assertEqual((video["codec_tag_string"], video["width"], video["height"]),
+                                 ("cvid" if codec == "cinepak" else "PNT1", 320, 240))
                 self.assertEqual(video["r_frame_rate"], f"{fps}/1")
                 self.assertEqual(int(video["nb_frames"]), fps)
                 self.assertEqual((sound["codec_name"], sound["sample_rate"], sound["channels"]),

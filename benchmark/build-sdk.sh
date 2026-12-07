@@ -10,8 +10,9 @@ lib=$sdk/epoc32/release/marm/rel
 scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
 src=${1:-phase0.cpp}
+heap_max=0x100000
 if [ "$src" = "--display-tar" ]; then
-    tar -xf - -C "$scratch" display.cpp indexed_display.cpp indexed_display.h indexed_scale.h
+    tar -xf - -C "$scratch" display.cpp indexed_display.cpp indexed_display.h indexed_scale.h view_options.h palette_render.h
     set -- display.cpp indexed_display.cpp
     name=CinemaDisplay.exe
 elif [ "$src" = "--audio-tar" ]; then
@@ -19,10 +20,11 @@ elif [ "$src" = "--audio-tar" ]; then
     set -- audio.cpp pcm_audio.cpp pcm_alaw.cpp
     name=CinemaAudio.exe
 elif [ "$src" = "--play-tar" ]; then
-    tar -xf - -C "$scratch" player.cpp avi_playback.cpp avi_playback.h avi_file.cpp avi_file.h \
-        avi.cpp avi.h cinepak.cpp cinepak.h indexed_display.cpp indexed_display.h indexed_scale.h \
-        pcm_audio.cpp pcm_audio.h pcm_alaw.cpp pcm_alaw.h playback_clock.cpp playback_clock.h
-    set -- player.cpp avi_playback.cpp avi_file.cpp avi.cpp cinepak.cpp indexed_display.cpp \
+    heap_max=0x300000
+    tar -xf - -C "$scratch" stock_palette.h palette_render.cpp player.cpp avi_playback.cpp avi_playback.h avi_file.cpp avi_file.h \
+        avi.cpp avi.h cinepak.cpp cinepak.h msvideo1.cpp msvideo1.h video_decoder.h indexed_display.cpp indexed_display.h indexed_scale.h view_options.h palette_render.h \
+        pcm_audio.cpp pcm_audio.h pcm_alaw.cpp pcm_alaw.h playback_clock.cpp playback_clock.h smc_probe.h native_tile.h
+    set -- palette_render.cpp player.cpp avi_playback.cpp avi_file.cpp avi.cpp cinepak.cpp msvideo1.cpp indexed_display.cpp \
         pcm_audio.cpp pcm_alaw.cpp playback_clock.cpp
     name=CinemaPlay.exe
 elif [ "$src" = "-" ]; then
@@ -51,7 +53,11 @@ arm-epoc-pe-ld -s -e _E32Startup --base-file phase0.bas -o phase0.pe "$@" >&2
 arm-epoc-pe-dlltool --as=arm-epoc-pe-as --output-exp phase0.exp \
     --base-file phase0.bas "$@" >&2
 arm-epoc-pe-ld -s -e _E32Startup -o phase0.pe phase0.exp "$@" >&2
-petran phase0.pe "$name" -nocall -uid1 0x1000007a -uid2 0 -uid3 0 >&2
+set --
+if [ "$src" = "--play-tar" ]; then
+    set -- -stack 0x4000
+fi
+petran phase0.pe "$name" -nocall "$@" -heap 0x1000 "$heap_max" -uid1 0x1000007a -uid2 0 -uid3 0 >&2
 python3 -c 'import struct, sys; from pathlib import Path
 image = Path(sys.argv[1]).read_bytes()
 assert len(image) >= 124 and image[16:20] == b"EPOC"

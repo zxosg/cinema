@@ -890,3 +890,97 @@ playback the UI now invalidates only the progress meter and time value.
 Playback state or zoom changes still update their controls.
 Check for flicker during playback and after pausing, seeking and opening
 or closing menus.
+
+The user confirmed that the once-per-second panel flicker is fixed on the
+netBook in 0.3.17.
+
+## Planned Cinema 0.3.18 hardware validation
+
+Check H to hide and show controls while playing, including after switching
+to another app and returning via the task list. With Always on top enabled,
+verify that the underlying application retains keyboard focus and that pen
+input outside the canvas reaches it. Verify single tap, drag, and double
+tap inside the canvas, then repeat when paused and after leaving fast
+full screen. Test closing Cinema during playback from its close button,
+menu and the system task list. Verify audio stops without restarting the
+queue. Check that logging is off on first launch, can be enabled during
+playback and preserves existing files when disabled.
+
+The Synology SDK SSH endpoint rejected the configured identity with
+`Permission denied (publickey)`. The SDK connector returned the same
+failure. The 0.3.18 EPOC build and hardware checks remain pending.
+
+The SDK connection was restored after loading the existing private key into
+the SSH agent. Cinema 0.3.18 was built and its installer was read back from
+`C:\\C318.SIS` over PLP with an exact byte match.
+
+## Cinema 0.3.19 positioning and priority checks
+
+Drag the canvas to all four screen edges with the controls hidden using H,
+then repeat with Always on top while another application has focus. Repeat
+with the playlist open before hiding the controls. Show the controls again
+and verify that every visible window fits and the canvas docks above the
+controls. Repeat while paused and from fast full screen. Check that the
+worker starts and remains at `EPriorityForeground` across app switches.
+These checks require the netBook.
+
+## Playlist shortcuts and MS Video 1
+
+**Ctrl+N** advances to the next playlist clip. **Ctrl+Shift+N** goes to the
+previous clip. The shortcuts invoke the same commands as the Playlist menu.
+
+AVI playback selects Cinepak or MS Video 1 from the stream format. MS Video 1
+accepts CRAM, MSVC and WHAM FourCCs with RGB555 or an indexed 8-bit palette.
+It decodes bottom-up 4×4 blocks with solid, two-colour and eight-colour
+encodings and preserves skipped blocks. AVI palette changes recolour retained
+indices, including pixels in skipped blocks. Only indexed MS Video 1 needs
+an additional index surface of 75 KiB at 320×240. The playback worker
+allocates only the selected codec's decoder. [Format description](https://wiki.multimedia.cx/index.php/Microsoft_Video_1)
+
+Both codecs use the same presentation, A/V clock and audio backend. MS Video
+1 retains RGB for live colour and zoom changes, and writes changed blocks
+to the native indexed surface at 1× and 2× through the shared palette
+renderer. The host tests compare every RGB24 output byte with FFmpeg using
+a 320×240 encoder-generated clip and hand-built fixtures for the block
+modes, skips and palette changes. They also compare integrated native 2×
+indices against a full-frame reference and reject truncated packets.
+[FFmpeg reference decoder](https://ffmpeg.org/doxygen/trunk/msvideo1_8c_source.html)
+
+The GCC 3.0 EPOC build succeeded after SDK access was restored. The SIS
+upload to `C:/Cinema-e2ca2fea2898.sis` was verified by PLP readback.
+
+Two one-second 320×240 fixtures were decoded on the netBook and presented
+at 640×480 with Bayer 4×4 and 8 kHz mono PCM. Both decoded all 12 video
+frames, played all 8,000 samples and recorded zero audio queue-empty
+observations. The RGB555 sample presented 12 frames. The indexed sample,
+which changes its source palette midstream, presented seven. Both final
+prepared framebuffer checksums matched the output obtained by passing
+FFmpeg's decoded RGB through the portable palette renderer. These short
+tests establish hardware playback and output correctness. Frame pacing
+on longer, moving clips and live shortcut handling in the installed app
+remain separate hardware checks.
+
+- [RGB555 fixture](../artifacts/netbook/0d17e7b4a2560018/MsvRgb18.avi) · [RGB555 log](../artifacts/netbook/0d17e7b4a2560018/Result-0d17e7b4a2560018.txt)
+- [Indexed fixture](../artifacts/netbook/0d17e7b4a2560019/MsvIdx19.avi) · [Indexed log](../artifacts/netbook/0d17e7b4a2560019/Result-0d17e7b4a2560019.txt)
+
+## Playlist open crash follow-up
+
+After a report of `KERN-EXEC 3` on playlist open, the UI now posts playlist
+playback to an idle callback. EIKON can finish handling Enter, double-click,
+or a navigation shortcut before Cinema refreshes or removes the playlist.
+Both playlist and shell opens still use the same AVI validation and playback
+startup path.
+
+AVI header inspection retains the indexed MS Video 1 palette's offset and
+count. The worker reads the table only when it binds the indexed decoder.
+This removes the palette from the UI's metadata objects and the table
+scratch buffer from header parsing. The host regression test opens the
+indexed AVI with a source that refuses palette-sized reads during inspection,
+then verifies complete decoding with normal reads against FFmpeg.
+
+All 16 host tests passed. The netBook replay decoded all 12 indexed frames,
+played all 8,000 audio samples and matched the reference framebuffer checksum.
+The updated SIS was verified at `C:/Cinema-78871229dfa3.sis`. The standalone
+replay verifies the worker's palette path. The installed playlist interaction
+was then retested by the user, who confirmed the videos played correctly.
+[Replay log](../artifacts/netbook/0d17e7b4a2560020/Result-0d17e7b4a2560020.txt)

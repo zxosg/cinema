@@ -47,7 +47,7 @@ class CinepakTest(unittest.TestCase):
         subprocess.run([
             os.environ.get("CXX", "c++"), "-std=c++98", "-Wall", "-Wextra",
             "-Werror", "-pedantic", "-I", str(ROOT / "src"),
-            str(ROOT / "src/cinepak.cpp"), str(ROOT / "tests/cinepak_decode.cpp"),
+            str(ROOT / "src/cinepak.cpp"), str(ROOT / "src/palette_render.cpp"), str(ROOT / "tests/cinepak_decode.cpp"),
             "-o", str(cls.decoder),
         ], check=True)
 
@@ -66,7 +66,7 @@ class CinepakTest(unittest.TestCase):
         subprocess.run([
             os.environ.get("CXX", "c++"), "-std=c++98", "-Wall", "-Wextra",
             "-Werror", "-pedantic", "-I", str(ROOT / "src"),
-            str(ROOT / "src/cinepak.cpp"), str(ROOT / "tests/cinepak_damage_check.cpp"),
+            str(ROOT / "src/cinepak.cpp"), str(ROOT / "src/palette_render.cpp"), str(ROOT / "tests/cinepak_damage_check.cpp"),
             "-o", str(checker),
         ], check=True)
         subprocess.run([checker], check=True)

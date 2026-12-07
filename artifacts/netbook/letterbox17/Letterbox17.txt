@@ -1,0 +1,8 @@
+width=640
+height=352
+eligible=1
+own_focus=1
+direct_frames=4
+verification_failures=0
+video_matches=1216
+status=0
