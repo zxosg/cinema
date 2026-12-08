@@ -97,3 +97,39 @@ affect that copy. **OK** saves the edited queue and closes the pane.
 **Cancel** or Esc closes the pane and discards unsaved edits. Playback
 and automatic advance continue to use the saved queue while edits are
 pending.
+
+## Background video and canvas gestures
+
+H toggles the main controls while Cinema has focus. Bringing Cinema back
+to the foreground shows the controls again. With Always on top enabled,
+only the video canvas remains visible when Cinema is in the background.
+
+- A single tap inside the background canvas has no action.
+- When only the video canvas is visible, allow it to move anywhere it fits
+  on the screen. Hidden controls and playlist windows impose no drag limits.
+  Dragging the background canvas leaves keyboard focus with the active app.
+- When the controls return or the playlist becomes visible, arrange the
+  visible windows to fit on screen. Keep the canvas docked above the
+  controls and as close as possible to its last dragged position.
+- Double-tapping the canvas brings Cinema to the foreground and shows its
+  controls at the new position.
+- Keyboard input and pointer events outside the canvas go to the active
+  app as usual.
+- Keep the playback worker at normal EPOC process priority when Cinema
+  loses focus. Always on top changes the canvas stacking order only.
+  Verify that the worker stays at normal priority across app switches
+  and that playback continues while the other app has focus.
+
+Verify these gestures on the netBook before enabling the background
+overlay in a release.
+
+## About dialog
+
+Show the current release and credits as `Cinema [version] | Omega / Patisoners 2026`.
+List the EPOC R5 components used by the app and playback worker. Use two
+lines for readability on the netBook.
+
+- EIKON, CONE, AppArc, and Window Server (WS32)
+- GDI, Font and Bitmap Server (FBSCLI), File Server (EFSRV), EUSER, and RDevSound
+
+End the dialog with `MIT License` to identify Cinema's license.

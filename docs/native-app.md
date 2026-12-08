@@ -41,18 +41,22 @@ The left panel follows the PatiSonic layout pattern of track information above n
 
 Cinema 0.3.9 installs the AVI recognizer with the main SIS. It registers
 the recognizer in `C:\System\Recogs` even when the app is installed on
-another drive. The recognizer checks the container and stream formats
-before claiming an AVI. If the EPOC installer reports a conflict with
+another drive. Since Cinema 0.3.27, the shell association matches the
+`.avi` extension. Cinema checks the container, codecs, PCM audio and
+playback profile when the file is opened. If the EPOC installer reports a conflict with
 the older standalone recognizer, remove that legacy package from
 Add/Remove before installing the bundled version.
 
 ## Fast full screen (netBook)
 
-During playback of a 320×240 clip, use **Zoom → Fast full screen (netBook)** to
-try direct LCD rendering. Tap the video to return to the previous smaller zoom.
-Opening the menu hides video while audio continues. Video resumes when the
-menu closes and Cinema has focus. Fast full screen resumes at 0.5:1 unless you
-explicitly select the fast mode again.
+During playback of a 320×240 clip, use **Display → Zoom to → Fast full screen** to
+try direct LCD rendering. **F** also toggles Fast Full with the controls hidden.
+Tap the video to return to the previous smaller zoom.
+Opening the menu pauses playback and suspends direct LCD writes. Windowed
+video holds its frame behind the menu through Window Server, while full-screen playback
+hides the canvas and keeps its zoom. Closing the menu resumes playback
+once Cinema has focus if it was playing before the menu opened. Audio
+already queued to the driver can take a moment to finish.
 `C:\CinemaWorker.txt` reports `direct_lcd_frames` and
 `lcd_verification_failures` after the playback run.
 
@@ -79,7 +83,7 @@ driver's volume capabilities, mode, value and last set status.
 
 ## Full-screen black borders
 
-**Zoom → Black borders** toggles a black background behind full-screen video.
+**Display → Black borders** toggles a black background behind full-screen video.
 The menu shows the current On or Off state. It starts On each time Cinema
 opens. Use **Full screen** with a widescreen clip to see the top and bottom
 borders. A clip that fills the screen has no unused area to cover.
@@ -106,10 +110,19 @@ beside the installed app.
 
 ## Cinema 0.3.7 controls and credits
 
-Use **Ctrl+I** or **Playlist → Add AVI** to add an AVI. Playlist
+Use **Ctrl+I** or **Playlist → Add file** to add an AVI. **Add folder**
+takes an absolute path such as `D:\Video` and adds supported AVIs from
+that folder in filename order without duplicating playlist entries. Playlist
 rows use 8-point Arial. Up and Down move the selection while the
 playlist is open. Left and Right still seek, and the Playback menu has
-Back and Forward commands for five-second jumps.
+Back and Forward commands for five-second jumps. **N/P** select the next
+or previous clip. Ctrl+N and Ctrl+Shift+N also work.
+
+**1/2/3** choose half, native, and double zoom. **D** cycles nearest colour,
+Bayer 2×2, and Bayer 4×4 for clips with adjustable colours.
+Since 0.3.29, starting a new clip keeps the previous windowed canvas's
+top-left position where the new size and layout allow, including when
+the controls are hidden.
 
 The Zoom button can select 2:1. If the enlarged canvas cannot fit above
 the controls, it is centered on the screen. Tap it to go back to the
@@ -117,13 +130,15 @@ smaller zoom. The selected zoom is reused across clips and playlist
 advance. **About → About Cinema** shows the ARM build and credits.
 The complete MIT text is installed as `LICENSE.txt` beside Cinema.
 
-## Cinema 0.3.9 menus
+## Menus
 
 **File** opens clips and closes Cinema. **Playback** contains transport and
-five-second seeks. **Playlist** contains queue actions. **Zoom** contains
-sizing and black borders, **Audio** contains volume and mute, and **About**
-contains build and credit information. Press **F** from the player or
-playlist to select fast full screen directly.
+five-second seeks. **Playlist** contains queue actions. **Display** contains
+Zoom In (Ctrl+M), Zoom Out (Ctrl+Shift+M), the **Zoom to** submenu, and the
+black border, controls visibility, and always-on-top settings. **Audio**
+contains volume and mute. **About** contains version, credits, EPOC
+components and Cinema's license. Press **F** from the player or playlist
+to toggle between fast full screen and the previous zoom.
 
 ## Cinema app icon
 
@@ -136,3 +151,32 @@ with `python3 tools/make-icons.py`, then build with `python3 app/build.py`.
 
 Cinema 0.3.11 reverses the polarity of all five icon masks. The icon
 bitmaps are identical to the ones in 0.3.10.
+
+## Background video and logging
+
+Press H or choose **Display → Hide controls** to toggle the controls. Bringing
+Cinema back through the task list shows them again. Enable **Display → Always
+on top** to keep a windowed video canvas over the active application while
+Cinema is in the background. Drag the canvas without leaving that
+application. One tap inside the canvas has no action. Double-tap it to
+bring Cinema forward and show the controls.
+
+In Cinema 0.3.19, a canvas shown by itself can be dragged to any position
+where it fits on screen. When the controls return, the canvas docks above
+them and the visible windows fit within the available area. Full-screen
+and undocked 2× playback use a temporary half-size canvas in this mode.
+The playback worker starts at the SDK's `EPriorityForeground` process
+priority and keeps that priority across focus changes.
+
+**About → Debug logs** controls both Cinema log files and defaults to off.
+Cinema appends diagnostic output when enabled and preserves existing logs
+when turned off. The Always on top and logging settings are saved on exit.
+
+Starting with 0.3.22, each worker trace in `C:\CinemaWorker.txt` starts with
+`clip_path`. Backslashes are doubled and non-ASCII characters are escaped as
+`\uXXXX` UTF-16 code units. After playback, the worker records the AVI size,
+codec, source dimensions, video bit depth, frame count declared in the AVI
+header, and PCM sample rate and bit depth. Codec IDs are 1 for Cinepak, 2 for
+MS Video 1, 3 for SMC, and 4 for PNT1. Divide `clip_video_rate` by
+`clip_video_scale` for the nominal frame rate. The same trace includes video
+and audio read times in ticks, call counts, and the presentation summary.

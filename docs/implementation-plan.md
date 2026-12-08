@@ -29,3 +29,9 @@ alongside frame delivery and audio.
   the usual eligibility checks before re-entering fast full screen.
 - Apply the [PatiSonic-style UI refinements](ui-plan.md#patisonic-style-ui-refinements)
   and verify the close button, dragging, and F zoom toggle on the netBook.
+
+## Codec expansion
+
+The [Phase E comparison](phase-e-codec-comparison.md) verifies RPZA and SMC
+in AVI and compares them with the existing Cinepak and MS Video 1 paths.
+SMC is the first candidate for a standalone netBook prototype.

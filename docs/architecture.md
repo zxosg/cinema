@@ -108,3 +108,7 @@ closing the session, and the UI explicitly redraws after the worker exits.
 Stop uses the menu handoff before terminating the worker. Keyboard focus does
 not guarantee an unobstructed screen. External same-focus overlays and focus
 changes during an in-flight copy remain risks on R5.
+
+## Ordered palette rendering
+
+The optional ordered modes share a portable palette renderer. Cinepak retains RGB24 for live rendering changes and caches palette tile keys when codebooks update. At native size and 2× it writes changed vectors directly into a persistent EColor256 surface. See the [rendering design and netBook measurements](ordered-dithering.md).
