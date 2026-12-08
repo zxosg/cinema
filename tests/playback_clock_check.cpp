@@ -1,4 +1,5 @@
 #include "playback_clock.h"
+#include "avi.h"
 
 using cinema::PlaybackClock;
 
@@ -39,5 +40,21 @@ int main()
         clock.Deadline() != 1600000000UL || clock.Advance() ||
         clock.Deadline() != 1600000000UL)
         return 3;
+
+    cinema::AviFormat format = cinema::AviFormat();
+    format.width = 320;
+    format.height = 240;
+    format.videoRate = 15;
+    format.videoScale = 1;
+    if (!clock.Reset(format))
+        return 4;
+    format.width = 316;
+    format.height = 239;
+    if (clock.Reset(format) || clock.At(0) != PlaybackClock::Wait)
+        return 5;
+    format.height = 240;
+    format.videoStart = 1;
+    if (clock.Reset(format))
+        return 6;
     return 0;
 }

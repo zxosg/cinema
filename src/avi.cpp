@@ -25,7 +25,7 @@ AviOffset FourCC(const char* tag)
 }
 
 AviReader::AviReader()
-    : source_(0), format_(), video_(-1), audio_(-1), position_(0),
+    : source_(0), format_(), video_(-1), audio_(-1), paletteOffset_(0), paletteEntries_(0), position_(0),
       depth_(0), state_(AviInvalid)
 {
 }
@@ -66,6 +66,7 @@ AviResult AviReader::Open(AviSource& source)
     AviFormat empty = AviFormat();
     format_ = empty;
     video_ = audio_ = -1;
+    paletteOffset_ = paletteEntries_ = 0;
     depth_ = 0;
     state_ = AviInvalid;
     Chunk root;
@@ -211,7 +212,33 @@ AviResult AviReader::ReadStream(AviOffset position, AviOffset limit, int index)
         const AviOffset headerSize = Le32(video);
         if (headerSize < sizeof(video) || headerSize > format.size)
             return AviInvalid;
-        if (video_ >= 0 || Le32(video + 16) != FourCC("cvid"))
+        const AviOffset compression = Le32(video + 16) | 0x20202020UL;
+        const bool cinepak = compression == FourCC("cvid");
+        const bool video1 = compression == FourCC("cram") || compression == FourCC("msvc") ||
+                            compression == FourCC("wham");
+#ifdef CINEMA_SMC_PROBE
+        const bool smc = compression == FourCC("smc ");
+#else
+        const bool smc = false;
+#endif
+#ifdef CINEMA_NATIVE_PROBE
+#ifdef CINEMA_PNT4_PROBE
+        const bool nativePacketCompression = compression == FourCC("pnt4");
+#else
+        const bool nativePacketCompression = false;
+#endif
+        const bool nativeFourColours = compression == FourCC("pnt3") || nativePacketCompression;
+        const bool nativePatterns = compression == FourCC("pnt2") || nativeFourColours;
+        const bool native = compression == FourCC("pnt1") || nativePatterns;
+#else
+        const bool nativePacketCompression = false;
+        const bool nativeFourColours = false;
+        const bool nativePatterns = false;
+        const bool native = false;
+#endif
+        const unsigned int bits = Le16(video + 14);
+        if (video_ >= 0 || (!cinepak && !video1 && !smc && !native) ||
+            (video1 && bits != 8 && bits != 16) || ((smc || native) && bits != 8))
             return AviUnsupported;
         const AviOffset width = Le32(video + 4);
         const AviOffset height = Le32(video + 8);
@@ -219,6 +246,28 @@ AviResult AviReader::ReadStream(AviOffset position, AviOffset limit, int index)
             return AviInvalid;
         if (width > 0xffffUL || height > 0xffffUL)
             return AviUnsupported;
+        if ((video1 || smc || native) && ((width & 3) || (height & 3)))
+            return AviUnsupported;
+        if (nativePatterns)
+        {
+            if (format.size - headerSize != NativePatternBytes)
+                return AviInvalid;
+            paletteOffset_ = format.body + headerSize;
+        }
+        if ((video1 || smc) && bits == 8)
+        {
+            const AviOffset declared = Le32(video + 32);
+            const AviOffset entries = declared ? declared : 256;
+            if (entries > 256 || entries > (format.size - headerSize) / 4)
+                return AviInvalid;
+            paletteOffset_ = format.body + headerSize;
+            paletteEntries_ = entries;
+        }
+        format_.codec = native ? AviNativeTile : smc ? AviSmc : video1 ? AviMsVideo1 : AviCinepak;
+        format_.videoBits = bits;
+        format_.nativePatterns = nativePatterns;
+        format_.nativeFourColours = nativeFourColours;
+        format_.nativePacketCompression = nativePacketCompression;
         format_.width = width;
         format_.height = height;
         format_.videoScale = scale;
@@ -251,6 +300,33 @@ AviResult AviReader::ReadStream(AviOffset position, AviOffset limit, int index)
         audio_ = index;
     }
     return AviOk;
+}
+
+AviResult AviReader::ReadVideoPalette(PaletteRgb* colours)
+{
+    if (!colours || !paletteEntries_ || (state_ != AviOk && state_ != AviEnd))
+        return AviInvalid;
+
+    AviByte table[256 * 4];
+    if (!source_->Read(paletteOffset_, table, paletteEntries_ * 4))
+        return AviIoError;
+    for (unsigned int i = 0; i < paletteEntries_; ++i)
+    {
+        colours[i].red = table[4 * i + 2];
+        colours[i].green = table[4 * i + 1];
+        colours[i].blue = table[4 * i];
+    }
+    const PaletteRgb black = PaletteRgb();
+    for (unsigned int i = paletteEntries_; i < 256; ++i)
+        colours[i] = black;
+    return AviOk;
+}
+
+AviResult AviReader::ReadNativePatterns(AviByte* table)
+{
+    if (!table || !format_.nativePatterns || (state_ != AviOk && state_ != AviEnd))
+        return AviInvalid;
+    return source_->Read(paletteOffset_, table, NativePatternBytes) ? AviOk : AviIoError;
 }
 
 AviResult AviReader::Next(AviPacket& packet)
@@ -296,6 +372,9 @@ AviResult AviReader::Next(AviPacket& packet)
         if (stream == video_ && (suffix == (FourCC("dc  ") & 0xffffUL) ||
                                   suffix == (FourCC("db  ") & 0xffffUL)))
             packet.kind = AviVideo;
+        else if (stream == video_ && format_.codec == AviMsVideo1 && format_.videoBits == 8 &&
+                 suffix == (FourCC("pc  ") & 0xffffUL))
+            packet.kind = AviPalette;
         else if (stream == audio_ && suffix == (FourCC("wb  ") & 0xffffUL))
         {
             if (chunk.size % format_.audioBlockAlign)

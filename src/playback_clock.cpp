@@ -1,4 +1,5 @@
 #include "playback_clock.h"
+#include "avi.h"
 
 namespace cinema
 {
@@ -10,6 +11,14 @@ const unsigned long MaxSamples = 0x7fffffffUL;
 PlaybackClock::PlaybackClock()
     : deadline_(0), rate_(0), whole_(0), fraction_(0), carry_(0)
 {
+}
+
+bool PlaybackClock::Reset(const AviFormat& format)
+{
+    if (!format.width || format.width > 320 || !format.height || format.height > 240 ||
+        ((format.width | format.height) & 3) || format.videoStart || format.audioStart)
+        return Reset(0, 0);
+    return Reset(format.videoRate, format.videoScale);
 }
 
 bool PlaybackClock::Reset(unsigned long rate, unsigned long scale)

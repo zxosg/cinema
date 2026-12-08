@@ -24,6 +24,13 @@ inline void DoubleIndexedRow(const unsigned char* source, unsigned short* target
         target[x] = pairs[source[x]];
 }
 
+inline bool MatchesDoubledPixel(const unsigned char* screen, unsigned int stride,
+                                unsigned short top, unsigned short bottom)
+{
+    return screen[0] == (top & 255) && screen[1] == (top >> 8) &&
+           screen[stride] == (bottom & 255) && screen[stride + 1] == (bottom >> 8);
+}
+
 inline void MapIndexedRow(const unsigned char* source, unsigned char* target,
                           unsigned int width, const unsigned short* columns)
 {

@@ -1,16 +1,53 @@
 #include "indexed_display.h"
 #include "indexed_scale.h"
+#include "windowed_lcd_surface.h"
 #include <e32svr.h>
+#include <e32hal.h>
 
 namespace cinema
 {
+static TBool WithinTapDistance(const TPoint& aDelta, TInt aLimit)
+{
+    return aDelta.iX >= -aLimit && aDelta.iX <= aLimit &&
+        aDelta.iY >= -aLimit && aDelta.iY <= aLimit;
+}
+
 class CWritableIndexedBitmap : public CWsBitmap
 {
 public:
     explicit CWritableIndexedBitmap(RWsSession& aWs) : CWsBitmap(aWs) {}
 
+    TBool WritePrepared(const TUint8* aData, TUint aStride, const TSize& aSize,
+                        TInt aRowBytes, const TRect* aRects, TInt aCount)
+    {
+        LockHeap(ETrue);
+        TUint8* base = reinterpret_cast<TUint8*>(DataAddress());
+        if (base)
+        {
+            if (aCount < 0 && aStride == static_cast<TUint>(aSize.iWidth) && aRowBytes == aSize.iWidth)
+                Mem::Copy(base, aData, aSize.iWidth * aSize.iHeight);
+            else if (aCount < 0)
+            {
+                for (TInt y = 0; y < aSize.iHeight; ++y)
+                    Mem::Copy(base + y * aRowBytes, aData + y * aStride, aSize.iWidth);
+            }
+            else
+            {
+                for (TInt i = 0; i < aCount; ++i)
+                {
+                    const TRect& r = aRects[i];
+                    const TInt x = 2 * r.iTl.iX;
+                    for (TInt y = 2 * r.iTl.iY; y < 2 * r.iBr.iY; ++y)
+                        Mem::Copy(base + y * aRowBytes + x, aData + y * aStride + x, 2 * r.Width());
+                }
+            }
+        }
+        UnlockHeap(ETrue);
+        return base != 0;
+    }
+
     TBool WriteDoubled(const TUint8* aData, TUint aStride, const TSize& aSize,
-                       TInt aRowBytes, const TUint16* aPairs)
+                       TInt aRowBytes, const CIndexedDisplay& aDisplay)
     {
         const TInt width = aSize.iWidth * 2;
         if (aRowBytes < width || (aRowBytes & 1))
@@ -28,11 +65,13 @@ public:
         for (TInt y = 0; y < aSize.iHeight; ++y)
         {
             TUint8* row = base + 2 * y * aRowBytes;
-            DoubleIndexedRow(aData + static_cast<TUint>(y) * aStride,
-                             reinterpret_cast<TUint16*>(row), aSize.iWidth, aPairs);
+            aDisplay.WriteDoubledRows(aData + static_cast<TUint>(y) * aStride, row,
+                                      aSize.iWidth, aRowBytes);
             if (aRowBytes > width)
+            {
                 Mem::FillZ(row + width, aRowBytes - width);
-            Mem::Copy(row + aRowBytes, row, aRowBytes);
+                Mem::FillZ(row + aRowBytes + width, aRowBytes - width);
+            }
         }
         UnlockHeap(ETrue);
         return ETrue;
@@ -41,26 +80,32 @@ public:
 
 CIndexedDisplay::CIndexedDisplay(const TSize& aSize)
     : CActive(EPriorityLow), iGroup(0), iWindow(0), iBorderWindow(0), iScreen(0), iGc(0), iBitmap(0), iRow(0),
+      iNativePatterns(EFalse),
       iColumns(0), iRows(0), iRowBytes(0), iDirectDoubleUploads(0), iPartialPresents(0), iUnchangedPresents(0),
-      iSize(aSize), iOrigin(0, 0), iPanelAnchor(0, 0), iVerifiedLcd(0),
-      iDirectLcdFrames(0), iLcdVerificationFailures(0), iZoom(0), iViewOptions(0),
-      iAppliedZoom(ENative), iPreviousZoom(ENative), iDragging(EFalse), iDocked(EFalse), iUndockedDouble(EFalse), iConnected(EFalse), iGroupOpen(EFalse), iWindowOpen(EFalse),
+      iPreparedCopyBytes(0), iPartialUploads(0), iUnchangedUploads(0), iSize(aSize), iOrigin(0, 0), iPanelAnchor(0, 0),
+      iRestoreCanvasOrigin(0), iVerifiedLcd(0),
+      iWindowedBase(0), iGeometryGeneration(0),
+      iDirectLcdFrames(0), iLcdVerificationFailures(0), iDirectLcdBytes(0), iPartialLcdFrames(0),
+      iZoom(0), iViewOptions(0),
+      iMenuBehind(EFalse), iMenuPriority(0),
+      iAppliedZoom(ENative), iPreviousZoom(ENative), iDragging(EFalse), iDocked(EFalse), iUndockedDouble(EFalse), iPaletteGeneration(0), iConnected(EFalse), iGroupOpen(EFalse), iWindowOpen(EFalse),
       iBorderWindowOpen(EFalse), iBlackBorders(EFalse), iBordersVisible(EFalse),
       iHasFrame(EFalse), iNeedsFullPresent(ETrue), iVideoVisible(ETrue)
 {
 }
 
 CIndexedDisplay* CIndexedDisplay::NewL(const TSize& aSize, TSetupTrace aTrace,
-                                        TAny* aContext, volatile TInt* aZoom)
+                                        TAny* aContext, volatile TInt* aZoom, TBool aOwnFocus)
 {
     CIndexedDisplay* display = new(ELeave) CIndexedDisplay(aSize);
     CleanupStack::PushL(display);
-    display->ConstructL(aTrace, aContext, aZoom);
+    display->ConstructL(aTrace, aContext, aZoom, aOwnFocus);
     CleanupStack::Pop();
     return display;
 }
 
-void CIndexedDisplay::ConstructL(TSetupTrace aTrace, TAny* aContext, volatile TInt* aZoom)
+void CIndexedDisplay::ConstructL(TSetupTrace aTrace, TAny* aContext, volatile TInt* aZoom,
+                                 TBool aOwnFocus)
 {
     if (iSize.iWidth <= 0 || iSize.iHeight <= 0)
         User::Leave(KErrArgument);
@@ -94,7 +139,7 @@ void CIndexedDisplay::ConstructL(TSetupTrace aTrace, TAny* aContext, volatile TI
     if (aTrace)
         aTrace(aContext, _L8("window_group_connect"));
     iGroup = new(ELeave) RWindowGroup(iWs);
-    User::LeaveIfError(iGroup->Construct(1, EFalse));
+    User::LeaveIfError(iGroup->Construct(1, aOwnFocus));
     iGroupOpen = ETrue;
     if (iZoom)
     {
@@ -116,11 +161,15 @@ void CIndexedDisplay::ConstructL(TSetupTrace aTrace, TAny* aContext, volatile TI
     User::LeaveIfError(iWindow->SetExtentErr(iOrigin, iSize));
     iWindow->MaintainBackup();
     iWindow->Activate();
+    UpdateShadow();
     if (iBorderWindowOpen)
         iWindow->SetOrdinalPosition(0);
     if (iZoom)
     {
         iGroup->EnableScreenChangeEvents();
+        TTimeIntervalMicroSeconds32 tickPeriod;
+        if (UserHal::TickPeriod(tickPeriod) == KErrNone && tickPeriod.Int() > 0)
+            iDoubleTapTicks = 400000 / tickPeriod.Int();
         iWindow->PointerFilter(EPointerFilterDrag, 0);
         iWindow->SetPointerGrab(ETrue);
         CActiveScheduler::Add(this);
@@ -159,6 +208,13 @@ void CIndexedDisplay::ConstructL(TSetupTrace aTrace, TAny* aContext, volatile TI
         aTrace(aContext, _L8("palette_lookup"));
     CPalette* palette = CPalette::NewDefaultL(EColor256);
     CleanupStack::PushL(palette);
+    for (TInt index = 0; index < NativePaletteSize; ++index)
+    {
+        const TRgb colour = palette->GetEntry(index);
+        iPaletteColours[index].red = colour.Red();
+        iPaletteColours[index].green = colour.Green();
+        iPaletteColours[index].blue = colour.Blue();
+    }
     for (TInt index = 0; index < PaletteEntries; ++index)
     {
         const TInt red = ((index >> 8) & 15) * 16 + 8;
@@ -203,10 +259,89 @@ TBool CIndexedDisplay::ValidSpan(const TUint8* aData, TUint aBytes, TUint aStrid
 
 TBool CIndexedDisplay::UploadDoubleDirect(const TUint8* aData, TUint aStride)
 {
-    if (!iBitmap->WriteDoubled(aData, aStride, iSize, iRowBytes, iPairs))
+    if (!iBitmap->WriteDoubled(aData, aStride, iSize, iRowBytes, *this))
         return EFalse;
     ++iDirectDoubleUploads;
     return ETrue;
+}
+
+void CIndexedDisplay::SetNativePatterns(const TUint8* aTable)
+{
+    iNativePatterns = ETrue;
+    for (TInt i = 0; i < 256; ++i, aTable += 5)
+    {
+        iSingleIndices[i] = aTable[0];
+        iPairs[i] = aTable[1] | (aTable[2] << 8);
+        iBottomPairs[i] = aTable[3] | (aTable[4] << 8);
+    }
+}
+
+void CIndexedDisplay::WriteDoubledRows(const TUint8* aData, TUint8* aOut,
+                                       TUint aWidth, TUint aStride) const
+{
+    DoubleIndexedRow(aData, reinterpret_cast<TUint16*>(aOut), aWidth, iPairs);
+    if (iNativePatterns)
+        DoubleIndexedRow(aData, reinterpret_cast<TUint16*>(aOut + aStride), aWidth, iBottomPairs);
+    else
+        Mem::Copy(aOut + aStride, aOut, 2 * aWidth);
+}
+
+TInt CIndexedDisplay::PrepareSize(TSize& aSize)
+{
+    const TInt error = ApplyZoom();
+    aSize = iDrawSize;
+    return error;
+}
+
+TInt CIndexedDisplay::UploadPrepared(const TUint8* aData, TUint aBytes, TUint aStride,
+                                     const TRect* aRects, TInt aCount)
+{
+    const TUint width = iDrawSize.iWidth;
+    const TUint lastRow = iDrawSize.iHeight - 1;
+    if (!aData || aStride < width || aBytes < width ||
+        lastRow > (aBytes - width) / aStride)
+        return KErrArgument;
+
+    if (!iHasFrame || !SupportsDamage())
+        aCount = -1;
+    if (aCount > MaxDamageRects || (aCount > 0 && !aRects))
+        return KErrArgument;
+    if (!aCount)
+    {
+        ++iUnchangedUploads;
+        return KErrNone;
+    }
+    TUint copied = width * iDrawSize.iHeight;
+    if (aCount > 0)
+    {
+        copied = 0;
+        for (TInt i = 0; i < aCount; ++i)
+        {
+            const TRect& r = aRects[i];
+            if (r.iTl.iX < 0 || r.iTl.iY < 0 || r.iBr.iX > iSize.iWidth ||
+                r.iBr.iY > iSize.iHeight || r.Width() <= 0 || r.Height() <= 0)
+                return KErrArgument;
+            copied += 4 * r.Width() * r.Height();
+        }
+    }
+    if (iBitmap->WritePrepared(aData, aStride, iDrawSize, iRowBytes, aRects, aCount))
+    {
+        if (aCount > 0)
+            ++iPartialUploads;
+    }
+    else
+    {
+        copied = width * iDrawSize.iHeight;
+        TPtr8 row(iRow, iRowBytes, iRowBytes);
+        for (TInt y = 0; y < iDrawSize.iHeight; ++y)
+        {
+            Mem::Copy(iRow, aData + y * aStride, width);
+            iBitmap->SetScanLine(row, y);
+        }
+    }
+    iPreparedCopyBytes += copied;
+    iHasFrame = ETrue;
+    return KErrNone;
 }
 
 TInt CIndexedDisplay::UploadIndexed(const TUint8* aData, TUint aBytes, TUint aStride)
@@ -224,6 +359,9 @@ TInt CIndexedDisplay::UploadIndexed(const TUint8* aData, TUint aBytes, TUint aSt
         for (TInt y = 0; y < iSize.iHeight; ++y)
         {
             Mem::Copy(iRow, aData + static_cast<TUint>(y) * aStride, width);
+            if (iNativePatterns)
+                for (TUint x = 0; x < width; ++x)
+                    iRow[x] = iSingleIndices[iRow[x]];
             iBitmap->SetScanLine(row, y);
         }
     }
@@ -237,6 +375,9 @@ TInt CIndexedDisplay::UploadIndexed(const TUint8* aData, TUint aBytes, TUint aSt
                 DoubleIndexedRow(aData + static_cast<TUint>(y) * aStride,
                                  reinterpret_cast<TUint16*>(iRow), width, iPairs);
                 iBitmap->SetScanLine(row, 2 * y);
+                if (iNativePatterns)
+                    DoubleIndexedRow(aData + static_cast<TUint>(y) * aStride,
+                                     reinterpret_cast<TUint16*>(iRow), width, iBottomPairs);
                 iBitmap->SetScanLine(row, 2 * y + 1);
             }
         }
@@ -247,6 +388,9 @@ TInt CIndexedDisplay::UploadIndexed(const TUint8* aData, TUint aBytes, TUint aSt
         {
             HalfIndexedRow(aData + static_cast<TUint>(2 * y) * aStride,
                            iRow, iDrawSize.iWidth);
+            if (iNativePatterns)
+                for (TInt x = 0; x < iDrawSize.iWidth; ++x)
+                    iRow[x] = iSingleIndices[iRow[x]];
             iBitmap->SetScanLine(row, y);
         }
     }
@@ -260,6 +404,9 @@ TInt CIndexedDisplay::UploadIndexed(const TUint8* aData, TUint aBytes, TUint aSt
             {
                 MapIndexedRow(aData + static_cast<TUint>(sourceY) * aStride, iRow,
                               iDrawSize.iWidth, iColumns);
+                if (iNativePatterns)
+                    for (TInt x = 0; x < iDrawSize.iWidth; ++x)
+                        iRow[x] = iSingleIndices[iRow[x]];
                 previous = sourceY;
             }
             iBitmap->SetScanLine(row, y);
@@ -307,9 +454,13 @@ TInt CIndexedDisplay::ApplyZoom()
 {
     if (!iZoom)
         return KErrNone;
-    const TInt mode = *iZoom;
+    TInt mode = *iZoom;
     const TBool undock = mode == EDouble && iViewOptions && iViewOptions->iUndockDouble;
-    if (mode == iAppliedZoom && undock == iUndockedDouble)
+    const TBool canvasOnly = iViewOptions && !iDocked;
+    if (canvasOnly && ((iBackgroundOverlay && mode >= EFull) || undock))
+        mode = EHalf;
+    const TBool centerDouble = undock && !canvasOnly;
+    if (mode == iAppliedZoom && centerDouble == iUndockedDouble && !iRestoreCanvasOrigin)
         return KErrNone;
     TSize size = iSize;
     switch (mode)
@@ -356,12 +507,19 @@ TInt CIndexedDisplay::ApplyZoom()
     const TPoint oldOrigin = iOrigin;
     const TSize oldSize = iDrawSize;
     iDrawSize = size;
-    if (mode == EFull || mode == EFastFull || undock)
+    if (mode == EFull || mode == EFastFull || centerDouble)
         iOrigin = TPoint((iScreenSize.iWidth - size.iWidth) / 2,
                          (iScreenSize.iHeight - size.iHeight) / 2);
     else if (iDocked)
         DockOrigin();
-    else if (iAppliedZoom == EFull || iAppliedZoom == EFastFull || iAppliedZoom == EDouble)
+    else if (iRestoreCanvasOrigin ||
+             (canvasOnly && (iAppliedZoom >= EFull || iUndockedDouble) &&
+              iViewOptions->iWindowedCanvasOrigin))
+    {
+        const TUint origin = iRestoreCanvasOrigin ? iRestoreCanvasOrigin : iViewOptions->iWindowedCanvasOrigin;
+        iOrigin = TPoint(origin & 0xffff, (origin >> 16) & 0x7fff);
+    }
+    else if (!canvasOnly && (iAppliedZoom == EFull || iAppliedZoom == EFastFull || iAppliedZoom == EDouble))
         iOrigin = TPoint(Min(KControlPanelWidth + 8, iScreenSize.iWidth - size.iWidth), 8);
     ClampOrigin();
     const TInt error = iWindow->SetExtentErr(iOrigin, iDrawSize);
@@ -389,9 +547,13 @@ TInt CIndexedDisplay::ApplyZoom()
     if (iAppliedZoom != EFull && iAppliedZoom != EFastFull && iAppliedZoom != EDouble)
         iPreviousZoom = iAppliedZoom;
     iAppliedZoom = mode;
-    iUndockedDouble = undock;
+    iUndockedDouble = centerDouble;
+    iRestoreCanvasOrigin = 0;
+    RememberWindowedOrigin();
+    UpdateShadow();
     UpdateBlackBorders();
     iVerifiedLcd = 0;
+    InvalidateWindowedLcd();
     iNeedsFullPresent = ETrue;
     return KErrNone;
 }
@@ -402,9 +564,16 @@ void CIndexedDisplay::RunL()
         return;
     TWsEvent event;
     iWs.GetEvent(event);
-    if (event.Type() == EEventScreenDeviceChanged)
+    if (event.Type() == EEventFocusLost || event.Type() == EEventFocusGained)
     {
         iVerifiedLcd = 0;
+        InvalidateWindowedLcd();
+    }
+    if (event.Type() == EEventScreenDeviceChanged)
+    {
+        ++iPaletteGeneration;
+        iVerifiedLcd = 0;
+        InvalidateWindowedLcd();
         iNeedsFullPresent = ETrue;
     }
     if (event.Type() == EEventPointer)
@@ -425,30 +594,62 @@ void CIndexedDisplay::RunL()
             else
             {
                 iDragging = ETrue;
+                iPointerMoved = EFalse;
                 iPointerDown = pointer.iParentPosition;
                 iDragStart = iDocked ? iPanelAnchor : iOrigin;
             }
         }
         else if (pointer.iType == TPointerEvent::EDrag && iDragging)
         {
-            const TPoint target = iDragStart + (pointer.iParentPosition - iPointerDown);
-            if (iViewOptions)
+            const TPoint delta = pointer.iParentPosition - iPointerDown;
+            if (!WithinTapDistance(delta, 3))
+                iPointerMoved = ETrue;
+            if (iPointerMoved)
             {
-                const TUint x = Max(0, Min(iScreenSize.iWidth, target.iX));
-                const TUint y = Max(0, Min(iScreenSize.iHeight, target.iY));
-                iViewOptions->iCanvasDragAnchor = x | (y << 16);
-                iViewOptions->iCanvasDragRevision = iViewOptions->iCanvasDragRevision + 1;
-            }
-            else
-            {
-                iOrigin = target;
-                ClampOrigin();
-                iWindow->SetPosition(iOrigin);
-                iWs.Flush();
+                iTapPending = EFalse;
+                TPoint target = iDragStart + delta;
+                if (!iDocked)
+                {
+                    iOrigin = target;
+                    ClampOrigin();
+                    InvalidateWindowedLcd();
+                    iWindow->SetPosition(iOrigin);
+                    iWs.Flush();
+                    RememberWindowedOrigin();
+                    target = TPoint(iOrigin.iX, iOrigin.iY + iDrawSize.iHeight);
+                }
+                if (iViewOptions)
+                {
+                    const TUint x = Max(0, Min(iScreenSize.iWidth, target.iX));
+                    const TUint y = Max(0, Min(iScreenSize.iHeight, target.iY));
+                    iViewOptions->iCanvasDragAnchor = x | (y << 16);
+                    iViewOptions->iCanvasDragRevision = iViewOptions->iCanvasDragRevision + 1;
+                }
             }
         }
         else if (pointer.iType == TPointerEvent::EButton1Up)
+        {
+            const TPoint delta = pointer.iParentPosition - iPointerDown;
+            if (iDragging && iBackgroundOverlay && iViewOptions && !iPointerMoved &&
+                WithinTapDistance(delta, 3) && iDoubleTapTicks)
+            {
+                const TUint now = User::TickCount();
+                const TPoint distance = pointer.iParentPosition - iLastTapPosition;
+                if (iTapPending && now - iLastTapTick <= iDoubleTapTicks &&
+                    WithinTapDistance(distance, 8))
+                {
+                    iViewOptions->iCanvasActivateRevision = iViewOptions->iCanvasActivateRevision + 1;
+                    iTapPending = EFalse;
+                }
+                else
+                {
+                    iLastTapTick = now;
+                    iLastTapPosition = pointer.iParentPosition;
+                    iTapPending = ETrue;
+                }
+            }
             iDragging = EFalse;
+        }
     }
     iWs.EventReady(&iStatus);
     SetActive();
@@ -464,9 +665,30 @@ void CIndexedDisplay::DockOrigin()
     iOrigin = TPoint(iPanelAnchor.iX, iPanelAnchor.iY - iDrawSize.iHeight);
 }
 
-void CIndexedDisplay::SetPanelAnchor(TViewOptions& aOptions)
+void CIndexedDisplay::RememberWindowedOrigin()
 {
+    if (iViewOptions && iAppliedZoom < EFull && !iUndockedDouble)
+        iViewOptions->iWindowedCanvasOrigin =
+            0x80000000U | static_cast<TUint>(iOrigin.iX) | (static_cast<TUint>(iOrigin.iY) << 16);
+}
+
+void CIndexedDisplay::SetPanelAnchor(TViewOptions& aOptions, TBool aCanvasOnly)
+{
+    if (!iViewOptions && aCanvasOnly)
+        iRestoreCanvasOrigin = aOptions.iWindowedCanvasOrigin;
     iViewOptions = &aOptions;
+    const TBool docked = !aCanvasOnly;
+    if (iDocked != docked)
+    {
+        iDragging = iTapPending = EFalse;
+        iVerifiedLcd = 0;
+        InvalidateWindowedLcd();
+    }
+    if (!docked)
+    {
+        iDocked = EFalse;
+        return;
+    }
     const TUint value = aOptions.iPanelAnchor;
     const TPoint anchor(value & 0xffff, value >> 16);
     if (iDocked && anchor == iPanelAnchor)
@@ -478,8 +700,12 @@ void CIndexedDisplay::SetPanelAnchor(TViewOptions& aOptions)
         return;
     DockOrigin();
     ClampOrigin();
+    InvalidateWindowedLcd();
     iWindow->SetPosition(iOrigin);
     iWs.Flush();
+    // A new worker may still be at native size until ApplyZoom runs.
+    if (iAppliedZoom == *iZoom)
+        RememberWindowedOrigin();
 }
 
 void CIndexedDisplay::UpdateBlackBorders()
@@ -497,6 +723,13 @@ void CIndexedDisplay::UpdateBlackBorders()
     iBordersVisible = visible;
 }
 
+void CIndexedDisplay::UpdateShadow()
+{
+    const TBool full = iAppliedZoom >= EFull || iDrawSize == iScreenSize;
+    iWindow->SetShadowHeight(1);
+    iWindow->SetShadowDisabled(full);
+}
+
 void CIndexedDisplay::SetBlackBorders(TBool aEnabled)
 {
     if (iBlackBorders == aEnabled)
@@ -506,15 +739,47 @@ void CIndexedDisplay::SetBlackBorders(TBool aEnabled)
     iWs.Flush();
 }
 
+void CIndexedDisplay::SetBackgroundOverlay(TBool aEnabled)
+{
+    if (iBackgroundOverlay == aEnabled)
+        return;
+    iBackgroundOverlay = aEnabled;
+    iTapPending = iDragging = EFalse;
+    iVerifiedLcd = 0;
+    InvalidateWindowedLcd();
+    ApplyGroupOrder();
+    iWs.Flush();
+}
+
+void CIndexedDisplay::ApplyGroupOrder()
+{
+    if (iMenuBehind)
+        iGroup->SetOrdinalPosition(1, iMenuPriority);
+    else
+        iGroup->SetOrdinalPosition(0, iBackgroundOverlay ? 1 : 0);
+}
+
+void CIndexedDisplay::SetMenuBehind(TBool aEnabled, TInt aUiPriority)
+{
+    if (iMenuBehind == aEnabled)
+        return;
+    iMenuBehind = aEnabled;
+    iMenuPriority = aUiPriority;
+    ApplyGroupOrder();
+    iWs.Flush();
+    iWs.GetFocusWindowGroup();
+}
+
 void CIndexedDisplay::SetVideoVisible(TBool aVisible)
 {
     if (iVideoVisible == aVisible)
         return;
     iVideoVisible = aVisible;
     iVerifiedLcd = 0;
+    InvalidateWindowedLcd();
     iNeedsFullPresent = ETrue;
     if (aVisible)
-        iGroup->SetOrdinalPosition(0);
+        ApplyGroupOrder();
     iWindow->SetVisible(aVisible);
     UpdateBlackBorders();
     iWs.Flush();
@@ -527,6 +792,7 @@ TInt CIndexedDisplay::Present()
 {
     if (!iHasFrame)
         return KErrNotReady;
+    iVerifiedLcd = 0;
     iGc->Activate(*iWindow);
     iGc->BitBlt(TPoint(0, 0), iBitmap);
     iGc->Deactivate();
@@ -537,9 +803,10 @@ TInt CIndexedDisplay::Present()
 }
 
 TInt CIndexedDisplay::PresentIndexedFallback(const TUint8* aData, TUint aBytes,
-                                            TUint aStride)
+                                            TUint aStride, TBool aPrepared)
 {
-    const TInt error = UploadIndexed(aData, aBytes, aStride);
+    const TInt error = aPrepared ? UploadPrepared(aData, aBytes, aStride) :
+        UploadIndexed(aData, aBytes, aStride);
     return error == KErrNone ? Present() : error;
 }
 
@@ -550,47 +817,248 @@ TBool CIndexedDisplay::HasFocusGroup(TInt aGroup)
 
 TBool CIndexedDisplay::CanWriteLcd(const TViewOptions& aOptions)
 {
-    return !(aOptions.iVisibilityRequest & 1) && aOptions.iZoom == EFastFull &&
+    return !iBackgroundOverlay && !iDragging && !aOptions.iMenuHold &&
+           !(aOptions.iVisibilityRequest & 1) && aOptions.iZoom == EFastFull &&
            iScreen->DisplayMode() == EColor256 &&
            HasFocusGroup(aOptions.iForegroundGroup);
 }
 
-TBool CIndexedDisplay::VerifyLcd(const TUint8* aBase, const TUint8* aData,
-                                 TUint aStride) const
+void CIndexedDisplay::InvalidateWindowedLcd()
 {
-    // Compare a grid of native palette indices after a normal full blit.
-    // Avoid accepting a uniformly coloured frame as evidence of pitch/offset.
-    const TUint8 first = aData[20 * aStride + 20];
-    TBool varied = EFalse;
-    for (TInt y = 20; y < 240; y += 37)
+    iWindowedBase = 0;
+    ++iGeometryGeneration;
+}
+
+const TUint8* CIndexedDisplay::WindowedIndexedRow(const TUint8* aData, TUint aStride, TInt aY)
+{
+    if (iDrawSize == iSize && !iNativePatterns)
+        return aData + aY * aStride;
+    if (iDrawSize == TSize(2 * iSize.iWidth, 2 * iSize.iHeight))
     {
-        for (TInt x = 20; x < 320; x += 41)
+        const TUint16* pairs = iNativePatterns && (aY & 1) ? iBottomPairs : iPairs;
+        DoubleIndexedRow(aData + (aY / 2) * aStride, reinterpret_cast<TUint16*>(iRow),
+                         iSize.iWidth, pairs);
+        return iRow;
+    }
+
+    if (iDrawSize == iSize)
+        Mem::Copy(iRow, aData + aY * aStride, iSize.iWidth);
+    else if (iAppliedZoom == EHalf)
+        HalfIndexedRow(aData + (2 * aY) * aStride, iRow, iDrawSize.iWidth);
+    else
+        MapIndexedRow(aData + iRows[aY] * aStride, iRow, iDrawSize.iWidth, iColumns);
+    if (iNativePatterns)
+        for (TInt x = 0; x < iDrawSize.iWidth; ++x)
+            iRow[x] = iSingleIndices[iRow[x]];
+    return iRow;
+}
+
+TInt CIndexedDisplay::PresentWindowedLcd(const TUint8* aData, TUint aBytes, TUint aStride,
+                                       const TViewOptions& aOptions, TBool aPrepared)
+{
+    const TInt error = ApplyZoom();
+    if (error != KErrNone)
+        return error;
+    const TUint width = iDrawSize.iWidth, height = iDrawSize.iHeight;
+    const TUint sourceWidth = aPrepared ? width : iSize.iWidth;
+    const TUint sourceHeight = aPrepared ? height : iSize.iHeight;
+    if (!aData || aStride < sourceWidth || aBytes < sourceWidth ||
+        sourceHeight - 1 > (aBytes - sourceWidth) / aStride)
+        return KErrArgument;
+    if (!aOptions.iWindowedLcd || aOptions.iMenuHold || (aOptions.iVisibilityRequest & 1) || !iVideoVisible ||
+        iDragging || iBackgroundOverlay || iScreen->DisplayMode() != EColor256 ||
+        !HasFocusGroup(aOptions.iForegroundGroup))
+    {
+        InvalidateWindowedLcd();
+        return PresentIndexedFallback(aData, aBytes, aStride, aPrepared);
+    }
+
+    TPckgBuf<TScreenInfoV01> info;
+    UserSvr::ScreenInfo(info);
+    if (!info().iScreenAddressValid || !info().iScreenAddress ||
+        info().iScreenSize != TSize(640, 480) || info().iScreenSize != iScreenSize)
+    {
+        InvalidateWindowedLcd();
+        return PresentIndexedFallback(aData, aBytes, aStride, aPrepared);
+    }
+    WindowedLcdSurface surface = {
+        static_cast<TUint8*>(info().iScreenAddress) + 512, 640 * 480, 640, 640, 480,
+        static_cast<TUint>(iOrigin.iX), static_cast<TUint>(iOrigin.iY), width, height,
+        LcdEColor256, iGeometryGeneration
+    };
+    if (!ValidWindowedLcd(surface, iGeometryGeneration))
+    {
+        InvalidateWindowedLcd();
+        return PresentIndexedFallback(aData, aBytes, aStride, aPrepared);
+    }
+
+    TUint8* const base = surface.pixels + surface.y * surface.pitch + surface.x;
+    TBool verified = base == iWindowedBase;
+    if (verified)
+    {
+        // An external redraw can change pixels even while the app has focus.
+        const volatile TUint8* observed = base;
+        for (TUint row = 0; row < 3 && verified; ++row)
+            for (TUint column = 0; column < 3 && verified; ++column)
+                verified = observed[((height - 1) * row / 2) * 640 + (width - 1) * column / 2]
+                    == iWindowedProbes[3 * row + column];
+    }
+    if (!verified)
+    {
+        iWindowedBase = 0;
+        const TInt result = PresentIndexedFallback(aData, aBytes, aStride, aPrepared);
+        if (result != KErrNone)
+            return result;
+        if (iWindow->Position() != iOrigin || iWindow->Size() != iDrawSize)
+            return KErrNone;
+        TBool varied = EFalse;
+        const volatile TUint8* observed = base;
+        for (TUint row = 0; row < 3; ++row)
         {
-            const TUint8 expected = aData[y * aStride + x];
-            const TUint8* screen = aBase + 2 * y * 640 + 2 * x;
-            if (screen[0] != expected || screen[1] != expected ||
-                screen[640] != expected || screen[641] != expected)
-                return EFalse;
-            if (expected != first)
-                varied = ETrue;
+            const TUint y = (height - 1) * row / 2;
+            const TUint8* expected = aPrepared ? aData + y * aStride : WindowedIndexedRow(aData, aStride, y);
+            for (TUint column = 0; column < 3; ++column)
+            {
+                const TUint x = (width - 1) * column / 2;
+                const TUint index = 3 * row + column;
+                if (observed[640 * y + x] != expected[x])
+                {
+                    ++iLcdVerificationFailures;
+                    return KErrNone;
+                }
+                iWindowedProbes[index] = expected[x];
+                varied |= expected[x] != iWindowedProbes[0];
+            }
+        }
+        if (varied)
+            iWindowedBase = base;
+        return KErrNone;
+    }
+
+    if ((aOptions.iVisibilityRequest & 1) || aOptions.iMenuHold || !aOptions.iWindowedLcd)
+    {
+        InvalidateWindowedLcd();
+        return PresentIndexedFallback(aData, aBytes, aStride, aPrepared);
+    }
+    if (aPrepared || (iDrawSize == iSize && !iNativePatterns))
+    {
+        if (!CopyWindowedLcdNative(surface, iGeometryGeneration, aData, aBytes, aStride))
+            return KErrArgument;
+    }
+    else
+        for (TUint y = 0; y < height; ++y)
+            Mem::Copy(base + y * 640, WindowedIndexedRow(aData, aStride, y), width);
+    for (TUint row = 0; row < 3; ++row)
+    {
+        const TUint y = (height - 1) * row / 2;
+        const TUint8* expected = aPrepared ? aData + y * aStride : WindowedIndexedRow(aData, aStride, y);
+        for (TUint column = 0; column < 3; ++column)
+            iWindowedProbes[3 * row + column] = expected[(width - 1) * column / 2];
+    }
+    ++iDirectLcdFrames;
+    iDirectLcdBytes += width * height;
+    iNeedsFullPresent = ETrue;
+    return KErrNone;
+}
+
+TBool CIndexedDisplay::VerifyLcd(const TUint8* aBase, const TUint8* aData,
+                                 TUint aStride, TBool aPrepared) const
+{
+    // Compare several points across the video rectangle after a normal
+    // Window Server blit. A flat image cannot establish pitch or origin.
+    const TInt width = aPrepared ? iDrawSize.iWidth : 640;
+    const TInt height = aPrepared ? iDrawSize.iHeight : 480;
+    const TInt firstY = (height / 8) & ~1;
+    const TInt firstX = (width / 8) & ~1;
+    const TUint8 first = aPrepared ? aData[firstY * aStride + firstX] :
+        aData[(firstY / 2) * aStride + firstX / 2];
+    TBool varied = EFalse;
+    for (TInt row = 1; row <= 7; ++row)
+    {
+        const TInt y = (height * row / 8) & ~1;
+        for (TInt column = 1; column <= 7; ++column)
+        {
+            const TInt x = (width * column / 8) & ~1;
+            const TUint8* source = aPrepared ? aData + y * aStride + x :
+                aData + (y / 2) * aStride + x / 2;
+            const TUint8* screen = aBase + y * 640 + x;
+            if (aPrepared)
+            {
+                if (screen[0] != source[0] || screen[1] != source[1] ||
+                    screen[640] != source[aStride] || screen[641] != source[aStride + 1])
+                    return EFalse;
+                varied |= source[0] != first;
+            }
+            else
+            {
+                const TUint8 index = *source;
+                const TUint16 top = iPairs[index];
+                const TUint16 bottom = iNativePatterns ? iBottomPairs[index] : top;
+                if (!MatchesDoubledPixel(screen, 640, top, bottom))
+                    return EFalse;
+                varied |= top != iPairs[first] || (iNativePatterns && bottom != iBottomPairs[first]);
+            }
         }
     }
     return varied;
 }
 
 TInt CIndexedDisplay::PresentFastIndexed(const TUint8* aData, TUint aBytes,
+                                        TUint aStride, TViewOptions& aOptions,
+                                        const TRect* aRects, TInt aCount)
+{
+    return PresentFastSurface(aData, aBytes, aStride, aOptions, EFalse, aRects, aCount);
+}
+
+TBool CIndexedDisplay::CanDeferPrepared(const TViewOptions& aOptions) const
+{
+    return aOptions.iZoom == EFastFull && iAppliedZoom == EFastFull &&
+        iVideoVisible && !iBackgroundOverlay &&
+        iScreenSize == TSize(640, 480) && iScreen->DisplayMode() == EColor256 &&
+        iDrawSize.iWidth == 2 * iSize.iWidth && iDrawSize.iHeight == 2 * iSize.iHeight &&
+        iDrawSize.iWidth > 0 && iDrawSize.iWidth <= 640 &&
+        iDrawSize.iHeight > 0 && iDrawSize.iHeight <= 480 &&
+        iOrigin == TPoint((640 - iDrawSize.iWidth) / 2, (480 - iDrawSize.iHeight) / 2);
+}
+
+TInt CIndexedDisplay::PresentFastPrepared(const TUint8* aData, TUint aBytes,
                                          TUint aStride, TViewOptions& aOptions)
 {
-    if (!ValidSpan(aData, aBytes, aStride, iSize.iWidth))
+    return PresentFastSurface(aData, aBytes, aStride, aOptions, ETrue, 0, -1);
+}
+
+TInt CIndexedDisplay::PresentFastSurface(const TUint8* aData, TUint aBytes,
+                                        TUint aStride, TViewOptions& aOptions, TBool aPrepared,
+                                        const TRect* aRects, TInt aCount)
+{
+    if (!aPrepared && !ValidSpan(aData, aBytes, aStride, iSize.iWidth))
         return KErrArgument;
-    if (iSize != TSize(320, 240) || iScreenSize != TSize(640, 480))
-        return PresentIndexedFallback(aData, aBytes, aStride);
+    if (aPrepared ? !CanDeferPrepared(aOptions) :
+        (iSize != TSize(320, 240) || iScreenSize != TSize(640, 480)))
+        return PresentIndexedFallback(aData, aBytes, aStride, aPrepared);
+    if (aCount > 0 && !aRects)
+        return KErrArgument;
+    for (TInt i = 0; i < aCount; ++i)
+    {
+        const TRect& r = aRects[i];
+        if (r.iTl.iX < 0 || r.iTl.iY < 0 || r.iBr.iX > iSize.iWidth ||
+            r.iBr.iY > iSize.iHeight || r.Width() <= 0 || r.Height() <= 0)
+            return KErrArgument;
+    }
+    if (aPrepared)
+    {
+        const TUint width = iDrawSize.iWidth;
+        const TUint lastRow = iDrawSize.iHeight - 1;
+        if (!aData || aStride < width || aBytes < width ||
+            lastRow > (aBytes - width) / aStride)
+            return KErrArgument;
+    }
     if (!CanWriteLcd(aOptions))
     {
         iVerifiedLcd = 0;
-        return PresentIndexedFallback(aData, aBytes, aStride);
+        return PresentIndexedFallback(aData, aBytes, aStride, aPrepared);
     }
-    const TInt zoomError = ApplyZoom();
+    const TInt zoomError = aPrepared ? KErrNone : ApplyZoom();
     if (zoomError != KErrNone)
         return zoomError;
 
@@ -600,20 +1068,22 @@ TInt CIndexedDisplay::PresentFastIndexed(const TUint8* aData, TUint aBytes,
         info().iScreenSize != TSize(640, 480))
     {
         iVerifiedLcd = 0;
-        return PresentIndexedFallback(aData, aBytes, aStride);
+        return PresentIndexedFallback(aData, aBytes, aStride, aPrepared);
     }
 
     // EDOOM uses a 512-byte palette prefix on the original netBook.
     // A real Window Server reference frame must confirm it before we write.
     TUint8* base = static_cast<TUint8*>(info().iScreenAddress) + 512;
     if (reinterpret_cast<TUint>(base) & 1)
-        return PresentIndexedFallback(aData, aBytes, aStride);
+        return PresentIndexedFallback(aData, aBytes, aStride, aPrepared);
+    if (aPrepared)
+        base += iOrigin.iY * 640 + iOrigin.iX;
     if (base != iVerifiedLcd)
     {
-        const TInt result = PresentIndexedFallback(aData, aBytes, aStride);
+        const TInt result = PresentIndexedFallback(aData, aBytes, aStride, aPrepared);
         if (result != KErrNone)
             return result;
-        if (CanWriteLcd(aOptions) && VerifyLcd(base, aData, aStride))
+        if (CanWriteLcd(aOptions) && VerifyLcd(base, aData, aStride, aPrepared))
             iVerifiedLcd = base;
         else
             ++iLcdVerificationFailures;
@@ -623,16 +1093,65 @@ TInt CIndexedDisplay::PresentFastIndexed(const TUint8* aData, TUint aBytes,
     if (!CanWriteLcd(aOptions))
     {
         iVerifiedLcd = 0;
-        return PresentIndexedFallback(aData, aBytes, aStride);
+        return PresentIndexedFallback(aData, aBytes, aStride, aPrepared);
     }
-    for (TInt y = 0; y < 240; ++y)
+    if (aPrepared)
     {
-        TUint8* row = base + 2 * y * 640;
-        DoubleIndexedRow(aData + y * aStride, reinterpret_cast<TUint16*>(row), 320, iPairs);
-        Mem::Copy(row + 640, row, 640);
+        const TInt width = iDrawSize.iWidth;
+        const TInt height = iDrawSize.iHeight;
+        if (width == 640 && aStride == 640)
+            Mem::Copy(base, aData, height * 640);
+        else
+            for (TInt y = 0; y < height; ++y)
+                Mem::Copy(base + y * 640, aData + y * aStride, width);
+        iDirectLcdBytes += width * height;
+    }
+    else
+    {
+        const TRect full(TPoint(0, 0), iSize);
+        const TRect* spans = aCount < 0 ? &full : aRects;
+        const TInt count = aCount < 0 ? 1 : aCount;
+        for (TInt i = 0; i < count; ++i)
+        {
+            const TRect& r = spans[i];
+            const TInt x = r.iTl.iX, width = r.Width();
+            for (TInt y = r.iTl.iY; y < r.iBr.iY; ++y)
+            {
+                TUint8* row = base + 1280 * y + 2 * x;
+                WriteDoubledRows(aData + y * aStride + x, row, width, 640);
+            }
+            iDirectLcdBytes += 4 * width * r.Height();
+        }
+        if (aCount >= 0)
+            ++iPartialLcdFrames;
     }
     ++iDirectLcdFrames;
     iNeedsFullPresent = ETrue; // The Window Server backup is now stale.
+    return KErrNone;
+}
+
+TInt CIndexedDisplay::VerifyFinalFastIndexed(const TUint8* aData, TUint aStride,
+                                            TViewOptions& aOptions)
+{
+    TPckgBuf<TScreenInfoV01> info;
+    UserSvr::ScreenInfo(info);
+    if (!iVerifiedLcd || iSize != TSize(320, 240) || !CanWriteLcd(aOptions) ||
+        !info().iScreenAddressValid || !info().iScreenAddress ||
+        info().iScreenSize != TSize(640, 480) ||
+        static_cast<const TUint8*>(info().iScreenAddress) + 512 != iVerifiedLcd)
+        return KErrNotReady;
+    for (TInt y = 0; y < 240; ++y)
+    {
+        const TUint8* row = iVerifiedLcd + 1280 * y;
+        const TUint8* source = aData + y * aStride;
+        for (TInt x = 0; x < 320; ++x)
+        {
+            const TUint16 top = iPairs[source[x]];
+            const TUint16 bottom = iNativePatterns ? iBottomPairs[source[x]] : top;
+            if (!MatchesDoubledPixel(row + 2 * x, 640, top, bottom))
+                return KErrCorrupt;
+        }
+    }
     return KErrNone;
 }
 
