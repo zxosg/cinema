@@ -1,6 +1,6 @@
 #include <apaflrec.h>
 #include <apacmdln.h>
-#include "avi_file.h"
+#include <f32file.h>
 
 namespace
 {
@@ -9,26 +9,11 @@ const TUid KCinemaUid = {0x0F9C2B74};
 class CCinemaRecognizer : public CApaFileRecognizerType
 {
 private:
-    TRecognizedType DoRecognizeFileL(RFs& aFs, TUidType)
+    TRecognizedType DoRecognizeFileL(RFs&, TUidType)
     {
         if (TParsePtrC(*iFullFileName).Ext().CompareF(_L(".avi")) != 0)
             return ENotRecognized;
 
-        RFile file;
-        if (file.Open(aFs, *iFullFileName, EFileRead | EFileShareReadersOnly) != KErrNone)
-            return ENotRecognized;
-        CleanupClosePushL(file);
-        TInt bytes;
-        User::LeaveIfError(file.Size(bytes));
-        cinema::AviHeaderSource source(file, bytes);
-        cinema::AviReader reader;
-        const cinema::AviResult status = reader.Open(source);
-        const cinema::AviFormat& format = reader.Format();
-        CleanupStack::PopAndDestroy(); // file
-        if (status != cinema::AviOk || format.width > 320 || format.height > 240 ||
-            (format.width & 3) || (format.height & 3) ||
-            format.videoStart || format.audioStart)
-            return ENotRecognized;
         iAppUid = KCinemaUid;
         iRecognizedType = EDoc;
         return EDoc;

@@ -1,6 +1,12 @@
 NAME CINE
 #include <eikdef.rh>
 #include <eikmenu.rh>
+#include <eikmenu.hrh>
+#include <eikdialg.rh>
+#include <eiklabel.rh>
+#include <eikctrls.hrh>
+#include <eikedwin.rh>
+#include <eikon.rsg>
 #include "cinema.hrh"
 
 RESOURCE RSS_SIGNATURE {}
@@ -9,9 +15,21 @@ RESOURCE EIK_APP_INFO { menubar = r_cinema_menu; hotkeys = r_cinema_hotkeys; }
 
 RESOURCE HOTKEYS r_cinema_hotkeys
 {
+    plain =
+    {
+        HOTKEY { command = ECinemaHideControls; key = 'h'; },
+        HOTKEY { command = ECinemaToggleFastFull; key = 'f'; },
+        HOTKEY { command = ECinemaHalf; key = '1'; },
+        HOTKEY { command = ECinemaNative; key = '2'; },
+        HOTKEY { command = ECinemaDouble; key = '3'; },
+        HOTKEY { command = ECinemaCycleDither; key = 'd'; },
+        HOTKEY { command = ECinemaQueueNext; key = 'n'; },
+        HOTKEY { command = ECinemaQueuePrevious; key = 'p'; }
+    };
     control =
     {
         HOTKEY { command = ECinemaOpen; key = 'o'; },
+        HOTKEY { command = ECinemaQueueNext; key = 'n'; },
         HOTKEY { command = ECinemaPlaylist; key = 'l'; },
         HOTKEY { command = ECinemaQueueAdd; key = 'i'; },
         HOTKEY { command = ECinemaPlay; key = 'p'; },
@@ -20,7 +38,11 @@ RESOURCE HOTKEYS r_cinema_hotkeys
         HOTKEY { command = ECinemaStop; key = 's'; },
         HOTKEY { command = EEikCmdExit; key = 'e'; }
     };
-    shift_control = { HOTKEY { command = ECinemaZoomOut; key = 'm'; } };
+    shift_control =
+    {
+        HOTKEY { command = ECinemaZoomOut; key = 'm'; },
+        HOTKEY { command = ECinemaQueuePrevious; key = 'n'; }
+    };
 }
 
 RESOURCE MENU_BAR r_cinema_menu
@@ -30,7 +52,7 @@ RESOURCE MENU_BAR r_cinema_menu
         MENU_TITLE { menu_pane = r_cinema_file; txt = "File"; },
         MENU_TITLE { menu_pane = r_cinema_playback; txt = "Playback"; },
         MENU_TITLE { menu_pane = r_cinema_playlist; txt = "Playlist"; },
-        MENU_TITLE { menu_pane = r_cinema_zoom; txt = "Zoom"; },
+        MENU_TITLE { menu_pane = r_cinema_display; txt = "Display"; },
         MENU_TITLE { menu_pane = r_cinema_audio; txt = "Audio"; },
         MENU_TITLE { menu_pane = r_cinema_about; txt = "About"; }
     };
@@ -62,26 +84,50 @@ RESOURCE MENU_PANE r_cinema_playlist
     items =
     {
         MENU_ITEM { command = ECinemaPlaylist; txt = "Show playlist"; extratxt = "Ctrl+L"; },
-        MENU_ITEM { command = ECinemaQueueAdd; txt = "Add AVI..."; extratxt = "Ctrl+I"; },
+        MENU_ITEM { command = ECinemaQueueAdd; txt = "Add file..."; extratxt = "Ctrl+I"; },
+        MENU_ITEM { command = ECinemaQueueAddFolder; txt = "Add folder..."; },
         MENU_ITEM { command = ECinemaQueueRemove; txt = "Remove selected"; },
-        MENU_ITEM { command = ECinemaQueuePrevious; txt = "Previous clip"; },
-        MENU_ITEM { command = ECinemaQueueNext; txt = "Next clip"; }
+        MENU_ITEM { command = ECinemaQueuePrevious; txt = "Previous clip"; extratxt = "Ctrl+Shift+N"; },
+        MENU_ITEM { command = ECinemaQueueNext; txt = "Next clip"; extratxt = "Ctrl+N"; }
     };
 }
 
-RESOURCE MENU_PANE r_cinema_zoom
+RESOURCE MENU_PANE r_cinema_display
 {
     items =
     {
-        MENU_ITEM { command = ECinemaHalf; txt = "0.5:1"; },
-        MENU_ITEM { command = ECinemaNative; txt = "1:1"; },
-        MENU_ITEM { command = ECinemaDouble; txt = "2:1"; },
-        MENU_ITEM { command = ECinemaFull; txt = "Full screen"; },
-        MENU_ITEM { command = ECinemaFastFull; txt = "Fast full screen (netBook)"; extratxt = "F"; },
-        MENU_ITEM { command = ECinemaBlackBorders; txt = "Black borders: On"; }
+        MENU_ITEM { command = ECinemaZoomIn; txt = "Zoom In"; extratxt = "Ctrl+M"; },
+        MENU_ITEM { command = ECinemaZoomOut; txt = "Zoom Out"; extratxt = "Ctrl+Shift+M"; },
+        MENU_ITEM { command = ECinemaZoomTo; cascade = r_cinema_zoom_to; txt = "Zoom to"; },
+        MENU_ITEM { command = ECinemaColour; cascade = r_cinema_colour; txt = "Colour rendering"; },
+        MENU_ITEM { command = ECinemaWindowedLcd; txt = "Experimental LCD: Off"; },
+        MENU_ITEM { command = ECinemaBlackBorders; txt = "Black borders: On"; },
+        MENU_ITEM { command = ECinemaHideControls; txt = "Hide controls"; extratxt = "H"; },
+        MENU_ITEM { command = ECinemaAlwaysOnTop; txt = "Always on top: Off"; }
     };
 }
 
+RESOURCE MENU_PANE r_cinema_zoom_to
+{
+    items =
+    {
+        MENU_ITEM { command = ECinemaHalf; flags = EEikMenuItemRadioStart; txt = "Half size (0.5:1)"; },
+        MENU_ITEM { command = ECinemaNative; flags = EEikMenuItemRadioMiddle; txt = "Normal (1:1)"; },
+        MENU_ITEM { command = ECinemaDouble; flags = EEikMenuItemRadioMiddle; txt = "Double (2:1)"; },
+        MENU_ITEM { command = ECinemaFull; flags = EEikMenuItemRadioMiddle; txt = "Full screen"; },
+        MENU_ITEM { command = ECinemaFastFull; flags = EEikMenuItemRadioEnd; txt = "Fast full screen"; extratxt = "F"; }
+    };
+}
+
+RESOURCE MENU_PANE r_cinema_colour
+{
+    items =
+    {
+        MENU_ITEM { command = ECinemaNearest; flags = EEikMenuItemRadioStart; txt = "Nearest colour"; },
+        MENU_ITEM { command = ECinemaBayer2; flags = EEikMenuItemRadioMiddle; txt = "Bayer 2x2"; },
+        MENU_ITEM { command = ECinemaBayer4; flags = EEikMenuItemRadioEnd; txt = "Bayer 4x4"; }
+    };
+}
 
 RESOURCE MENU_PANE r_cinema_audio
 {
@@ -96,5 +142,36 @@ RESOURCE MENU_PANE r_cinema_audio
 
 RESOURCE MENU_PANE r_cinema_about
 {
-    items = { MENU_ITEM { command = ECinemaAbout; txt = "About Cinema..."; } };
+    items =
+    {
+        MENU_ITEM { command = ECinemaAbout; txt = "About Cinema..."; },
+        MENU_ITEM { command = ECinemaDebugLogs; txt = "Debug logs: Off"; }
+    };
+}
+
+
+RESOURCE DIALOG r_cinema_credits
+{
+    title = "Cinema 0.3.30 | Omega / Patisoners 2026";
+    buttons = R_EIK_BUTTONS_CONTINUE;
+    items =
+    {
+        DLG_LINE { type = EEikCtLabel; prompt = ""; id = 1;
+            control = LABEL { txt = "EIKON, CONE, AppArc, Window Server"; }; },
+        DLG_LINE { type = EEikCtLabel; prompt = ""; id = 2;
+            control = LABEL { txt = "GDI, FBSCLI, EFSRV, EUSER, RDevSound"; }; },
+        DLG_LINE { type = EEikCtLabel; prompt = ""; id = 3;
+            control = LABEL { txt = "MIT License"; }; }
+    };
+}
+
+RESOURCE DIALOG r_cinema_folder
+{
+    title = "Add folder";
+    buttons = R_EIK_BUTTONS_CANCEL_OK;
+    items =
+    {
+        DLG_LINE { type = EEikCtEdwin; prompt = "Folder path:"; id = 1;
+            control = EDWIN { width = 32; maxlength = 256; }; }
+    };
 }
